@@ -47,3 +47,12 @@ po/*~
 
 # RStudio Connect folder
 rsconnect/
+.Rproj.user
+
+# other folders
+private
+docs
+reference
+
+# files
+GEMINI.md
