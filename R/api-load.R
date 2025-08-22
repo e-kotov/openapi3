@@ -51,7 +51,6 @@ oa3_list_servers <- function(api) {
     stop("Input must be an 'oa3_api' object.", call. = FALSE)
   }
   servers <- api$.internal$servers
-  # Extract URL and description, providing a default for missing descriptions
   urls <- vapply(servers, function(s) s$url, character(1))
   descriptions <- vapply(
     servers,
@@ -66,63 +65,73 @@ oa3_list_servers <- function(api) {
   )
 }
 
-#' Set the API server to use for requests by selection
+#' Set the API server to use for requests
 #'
-#' Modifies the API object to use a different server from the list provided
-#' in the OpenAPI specification.
+#' Modifies the API object to use a different server. You can either select one
+#' from the specification or provide a custom override URL.
 #'
 #' @param api An `oa3_api` object from `oa3_load_spec()`.
-#' @param server The server to use. Can be an integer index (e.g., `1` for the first server)
-#'   or the full server URL string from the list of available servers.
+#' @param server The server to select from the specification's list. Can be an
+#'   integer index (e.g., `1`) or the full server URL string.
+#' @param override_url A string specifying a custom base URL to use, ignoring the
+#'   servers listed in the specification. Useful for redirecting requests to a
+#'   staging or mock environment.
 #'
 #' @return The modified `oa3_api` object with the new server selected.
 #' @export
-oa3_set_server <- function(api, server = 1) {
+oa3_set_server <- function(api, server = NULL, override_url = NULL) {
   if (!inherits(api, "oa3_api")) {
     stop("Input must be an 'oa3_api' object.", call. = FALSE)
   }
-  # Find the server in the existing list
-  for (s in api$.internal$servers) {
+  if (!is.null(server) && !is.null(override_url)) {
+    stop(
+      "Please provide `server` or `override_url`, but not both.",
+      call. = FALSE
+    )
+  }
+
+  if (!is.null(override_url)) {
+    if (
+      !is.character(override_url) ||
+        length(override_url) != 1 ||
+        !grepl("^https?://", override_url)
+    ) {
+      stop(
+        "`override_url` must be a single, valid HTTP/HTTPS URL string.",
+        call. = FALSE
+      )
+    }
+    # Create a server object on the fly for the override
+    api$.internal$selected_server <- list(
+      url = override_url,
+      description = "Custom override"
+    )
+    return(api)
+  }
+
+  if (!is.null(server)) {
+    # Find the server in the existing list
     if (is.numeric(server) && server <= length(api$.internal$servers)) {
       api$.internal$selected_server <- api$.internal$servers[[server]]
       return(api)
     }
-    if (is.character(server) && s$url == server) {
-      api$.internal$selected_server <- s
-      return(api)
+    if (is.character(server)) {
+      for (s in api$.internal$servers) {
+        if (s$url == server) {
+          api$.internal$selected_server <- s
+          return(api)
+        }
+      }
     }
+    stop(
+      "Server '",
+      server,
+      "' not found. See `oa3_list_servers()` for options.",
+      call. = FALSE
+    )
   }
-  stop(
-    "Server not found. Please use a valid index or URL from `oa3_list_servers()`.",
-    call. = FALSE
-  )
-}
 
-#' Set a custom endpoint URL, overriding the specification
-#'
-#' Modifies the API object to use a specific base URL for all requests,
-#' ignoring the servers listed in the OpenAPI specification. This is useful for
-#' redirecting requests to a different environment (e.g., a local mock server
-#' or a staging environment).
-#'
-#' @param api An `oa3_api` object from `oa3_load_spec()`.
-#' @param url A string specifying the exact base URL to use for requests,
-#'   e.g., `"http://localhost:8080"`.
-#'
-#' @return The modified `oa3_api` object.
-#' @export
-oa3_set_endpoint <- function(api, url) {
-  if (!inherits(api, "oa3_api")) {
-    stop("Input must be an 'oa3_api' object.", call. = FALSE)
-  }
-  if (!is.character(url) || length(url) != 1 || !grepl("^https?://", url)) {
-    stop("`url` must be a single, valid HTTP/HTTPS URL string.", call. = FALSE)
-  }
-  # Create a server object on the fly for the override
-  api$.internal$selected_server <- list(
-    url = url,
-    description = "Custom override"
-  )
+  # Return the original object if no arguments are provided
   api
 }
 

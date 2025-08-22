@@ -1,0 +1,166 @@
+# Helper function to print text with consistent, multi-line indentation.
+.cat_wrapped <- function(text, indent = 6) {
+  width <- getOption("width", 80)
+  wrapped_lines <- strwrap(
+    text,
+    width = width,
+    indent = indent,
+    exdent = indent
+  )
+  cat(paste(wrapped_lines, collapse = "\n"), "\n")
+}
+
+# "Smart" helper to make text bold only in terminals that support it.
+.bold <- function(text) {
+  is_rstudio <- Sys.getenv("RSTUDIO") == "1"
+  has_ansi_support <- Sys.getenv("TERM") %in%
+    c("xterm-256color", "xterm") ||
+    .Platform$OS.type == "unix"
+
+  if (is_rstudio || has_ansi_support) {
+    paste0("\033[1m", text, "\033[22m")
+  } else {
+    text # Fallback to plain text
+  }
+}
+
+
+#' @export
+print.oa3_operation <- function(x, ...) {
+  def <- attr(x, "definition")
+
+  # --- Header ---
+  cat(
+    .bold("<OpenAPI Operation: "),
+    .bold(def$operationId),
+    .bold(">\n"),
+    sep = ""
+  )
+  if (!is.null(def$summary)) {
+    .cat_wrapped(def$summary, indent = 0)
+  }
+
+  # --- Sort parameters: required first, then optional ---
+  params <- def$parameters %||% list()
+  required_params <- Filter(function(p) isTRUE(p$required), params)
+  optional_params <- Filter(function(p) !isTRUE(p$required), params)
+
+  # --- Helper to format a parameter line ---
+  .print_param_details <- function(p) {
+    schema <- p$schema %||% list()
+
+    default_str <- ""
+    if (!is.null(schema$default)) {
+      # The default can be a list, so we format it nicely
+      default_val <- paste(unlist(schema$default), collapse = ", ")
+      default_str <- paste0(" (default: ", default_val, ")")
+    }
+
+    cat(sprintf(
+      "  - %s <%s, %s>%s\n",
+      .bold(p$name),
+      schema$type %||% "any",
+      p$`in`,
+      default_str
+    ))
+
+    if (!is.null(p$description)) {
+      # This line robustly handles multi-line descriptions from the YAML file.
+      description <- paste(unlist(p$description), collapse = "\n")
+      if (nchar(description) > 0) {
+        .cat_wrapped(description)
+      }
+    }
+    cat("\n")
+  }
+
+  # --- Print Required API Arguments ---
+  cat(strrep("-", getOption("width", 80)), "\n")
+  cat(.bold("Required API Arguments:\n\n"))
+  if (length(required_params) == 0 && !isTRUE(def$requestBody$required)) {
+    .cat_wrapped("(None)", indent = 2)
+  } else {
+    for (p in required_params) {
+      .print_param_details(p)
+    }
+    if (isTRUE(def$requestBody$required)) {
+      cat(sprintf("  - %s <object, requestBody>\n", .bold(".body")))
+      if (!is.null(def$requestBody$description)) {
+        description <- paste(
+          unlist(def$requestBody$description),
+          collapse = "\n"
+        )
+        .cat_wrapped(description)
+      }
+      cat("\n")
+    }
+  }
+
+  # --- Print Optional API Arguments ---
+  cat(strrep("-", getOption("width", 80)), "\n")
+  cat(.bold("Optional API Arguments:\n\n"))
+  has_optional_body <- !is.null(def$requestBody) &&
+    !isTRUE(def$requestBody$required)
+  if (length(optional_params) == 0 && !has_optional_body) {
+    .cat_wrapped("(None)", indent = 2)
+  } else {
+    for (p in optional_params) {
+      .print_param_details(p)
+    }
+    if (has_optional_body) {
+      cat(sprintf("  - %s <object, requestBody>\n", .bold(".body")))
+      if (!is.null(def$requestBody$description)) {
+        description <- paste(
+          unlist(def$requestBody$description),
+          collapse = "\n"
+        )
+        .cat_wrapped(description)
+      }
+      cat("\n")
+    }
+  }
+
+  # --- Print Control Arguments ---
+  cat(strrep("-", getOption("width", 80)), "\n")
+  cat(.bold("Control Arguments:\n\n"))
+
+  control_docs <- .get_control_arg_docs()
+
+  for (i in seq_along(control_docs)) {
+    cat(sprintf("  - %s\n", .bold(names(control_docs)[i])))
+    .cat_wrapped(control_docs[[i]])
+    cat("\n")
+  }
+
+  invisible(x)
+}
+
+#' @export
+print.oa3_operations <- function(x, ...) {
+  # --- Header ---
+  cat(.bold("<OpenAPI Client with"), length(x), .bold("operations>\n"))
+  cat(strrep("-", getOption("width", 80)), "\n")
+  cat(.bold("Available Operations:\n\n"))
+
+  # --- Loop through and print each operation's summary ---
+  for (op_name in names(x)) {
+    operation <- x[[op_name]]
+
+    # Get the definition attribute from the function object
+    def <- attr(operation, "definition")
+
+    # Print the operation name
+    cat(sprintf("  - %s\n", .bold(op_name)))
+
+    # Print the summary/description with nice wrapping
+    summary_text <- def$summary %||%
+      def$description %||%
+      "(No summary available)"
+    .cat_wrapped(summary_text, indent = 6)
+
+    # Add a blank line for spacing
+    cat("\n")
+  }
+
+  invisible(x)
+}
