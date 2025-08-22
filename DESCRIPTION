@@ -1,0 +1,22 @@
+Package: openapi3
+Title:  Modern OpenAPI Dynamic Client and Code Generator
+Version: 0.0.0.9000
+Authors@R: 
+    person("Egor", "Kotov", , "kotov.egor@gmail.com", role = c("aut", "cre", "cph"),
+           comment = c(ORCID = "0000-0001-6690-5345"))
+Description: A modern OpenAPI 3.0 client and code generator for R.
+    It supports dynamic API calls, code generation from OpenAPI specifications.
+License: MIT + file LICENSE
+Suggests: 
+    testthat (>= 3.0.0)
+Config/testthat/edition: 3
+Encoding: UTF-8
+Roxygen: list(markdown = TRUE)
+RoxygenNote: 7.3.2
+Imports: 
+    glue,
+    httr2,
+    RcppSimdJson,
+    stats,
+    yaml
+URL: http://www.ekotov.pro/openapi3/
