@@ -30,12 +30,14 @@ print.oa3_operation <- function(x, ...) {
   def <- attr(x, "definition")
 
   # --- Header ---
+  method <- toupper(def$method %||% "???")
   cat(
-    .bold("<OpenAPI Operation: "),
-    .bold(def$operationId),
-    .bold(">\n"),
-    sep = ""
+    .bold(paste0("<OpenAPI Operation: ", def$operationId, ">\n"))
   )
+  cat(
+    .bold(paste0("<Method: ", method, ">\n"))
+  )
+
   if (!is.null(def$summary)) {
     .cat_wrapped(def$summary, indent = 0)
   }
@@ -144,22 +146,21 @@ print.oa3_operations <- function(x, ...) {
 
   # --- Loop through and print each operation's summary ---
   for (op_name in names(x)) {
-    operation <- x[[op_name]]
+    def <- attr(x[[op_name]], "definition")
+    method <- toupper(def$method %||% "???")
 
-    # Get the definition attribute from the function object
-    def <- attr(operation, "definition")
+    # --- THE FIX ---
+    # 1. Use the format: operationName <METHOD>
+    # 2. Add a single newline at the end of the line.
+    cat(sprintf("  - %s <%s>\n", .bold(op_name), method))
+    # --- END FIX ---
 
-    # Print the operation name
-    cat(sprintf("  - %s\n", .bold(op_name)))
-
-    # Print the summary/description with nice wrapping
     summary_text <- def$summary %||%
       def$description %||%
       "(No summary available)"
-    .cat_wrapped(summary_text, indent = 6)
 
-    # Add a blank line for spacing
-    cat("\n")
+    # 3. Remove the extra cat("\n") that was causing the double-spacing.
+    .cat_wrapped(summary_text, indent = 6)
   }
 
   invisible(x)
