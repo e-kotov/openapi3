@@ -1,6 +1,5 @@
 # This file provides a single source of truth for the documentation of the
 # special control arguments used in all generated operation functions.
-
 .get_control_arg_docs <- function() {
   list(
     ".body" = "A list or object to be sent as the request body. If NULL (the default), the body will be constructed from any other top-level arguments you provide.",
@@ -8,7 +7,8 @@
     ".json_parser" = "A string specifying which parser to use when .return_as = 'list'. Defaults to 'RcppSimdJson' (faster) or 'jsonlite'. Beware that their output may differ slightly.",
     ".headers" = "A named list of extra HTTP headers to add to the request.",
     ".auth" = "An authentication token or method (e.g., a bearer token string).",
-    ".build_only" = "A logical. If TRUE, the function will build and return the httr2_request object without performing it. Defaults to FALSE."
+    ".build_only" = "A logical. If TRUE, the function will build and return the httr2_request object without performing it. Defaults to FALSE.",
+    ".server" = "A string to override the base URL for this specific request. If provided, it will be used instead of the default server URL."
   )
 }
 

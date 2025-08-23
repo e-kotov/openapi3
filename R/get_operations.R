@@ -24,7 +24,6 @@ oa3_get_operations <- function(api) {
 }
 
 # --- Internal Hybrid Function Generator ---
-
 .create_operation_function <- function(op_def, api) {
   params <- op_def$parameters %||% list()
   arg_names <- vapply(params, function(p) .sanitize_name(p$name), character(1))
@@ -41,8 +40,8 @@ oa3_get_operations <- function(api) {
       .json_parser = "RcppSimdJson",
       .headers = NULL,
       .auth = NULL,
-      # --- FIX: ADD .build_only TO THE FUNCTION SIGNATURE ---
       .build_only = FALSE,
+      .server = NULL,
       ... = quote(expr = )
     )
   )
@@ -62,22 +61,23 @@ oa3_get_operations <- function(api) {
   fn_env$op_def <- op_def
   fn_env$api <- api
   fn_env$.execute_operation <- .execute_operation
+  fn_env$.build_request <- .build_request # Make helper available
+  fn_env$`%||%` <- `%||%` # Make helper available
+  fn_env$.sanitize_name <- .sanitize_name # Make helper available
 
   fn <- function() {}
   formals(fn) <- fn_args
   body(fn) <- fn_body
   environment(fn) <- fn_env
-
   attr(fn, "definition") <- op_def
   class(fn) <- "oa3_operation"
   return(fn)
 }
 
-# --- NEW HELPER: This function contains the actual logic ---
+# --- This function contains the actual logic ---
 .execute_operation <- function(op_def, api, all_args) {
   req <- .build_request(op_def, api, all_args)
 
-  # --- FIX: ADD LOGIC TO RETURN EARLY IF .build_only IS TRUE ---
   if (isTRUE(all_args$.build_only)) {
     return(req)
   }
@@ -85,7 +85,7 @@ oa3_get_operations <- function(api) {
   resp <- httr2::req_perform(req)
 
   parse_as <- all_args$.return_as %||% "list"
-  parser <- all_args$.json_parser %||% "jsonlite"
+  parser <- all_args$.json_parser %||% "RcppSimdJson"
 
   switch(
     parse_as,
@@ -105,11 +105,9 @@ oa3_get_operations <- function(api) {
   )
 }
 
-
 # --- .build_request ---
 .build_request <- function(op_def, api, args) {
-  # ... (This function remains unchanged, but we add .build_only to the list of control args)
-  server_url <- api$.internal$selected_server$url
+  server_url <- args$.server %||% api$.internal$selected_server$url
   req <- httr2::request(server_url) |>
     httr2::req_method(op_def$method)
 
@@ -160,7 +158,6 @@ oa3_get_operations <- function(api) {
       call. = FALSE
     )
   }
-
   path_expanded <- glue::glue_data(
     path_params,
     path_template,
@@ -176,25 +173,14 @@ oa3_get_operations <- function(api) {
         function(p) .sanitize_name(p$name),
         character(1)
       )
-      # --- FIX: ADD .build_only TO THE LIST OF CONTROL ARGUMENTS ---
-      control_arg_names <- c(
-        ".body",
-        ".return_as",
-        ".json_parser",
-        ".headers",
-        ".auth",
-        ".build_only"
-      )
+      control_arg_names <- names(.get_control_arg_docs())
       known_arg_names <- c(formal_param_names, control_arg_names)
-
       body_args_names <- setdiff(names(args), known_arg_names)
       body_args <- args[body_args_names]
-
       if (length(body_args) > 0) {
         body_content <- body_args
       }
     }
-
     if (!is.null(body_content)) {
       content_types <- names(op_def$requestBody$content)
       if (length(content_types) == 0) {
@@ -225,6 +211,7 @@ oa3_get_operations <- function(api) {
   if (!is.null(args$.headers)) {
     req <- httr2::req_headers(req, !!!args$.headers)
   }
+
   req
 }
 
@@ -233,7 +220,6 @@ oa3_get_operations <- function(api) {
   ops_list <- list()
   for (path_name in names(api$paths)) {
     path_item <- api$paths[[path_name]]
-
     path_params_raw <- path_item$parameters %||% list()
     path_params <- Filter(
       function(p) !is.null(p$name) && !is.null(p$`in`),
@@ -254,7 +240,6 @@ oa3_get_operations <- function(api) {
       if (is.null(op) || is.null(op$operationId)) {
         next
       }
-
       op$method <- toupper(method)
       op$path <- stats::setNames(list(path_item), path_name)
 
