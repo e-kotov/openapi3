@@ -1,5 +1,5 @@
 Package: openapi3
-Title:  Modern OpenAPI Dynamic Client and Code Generator
+Title: Modern OpenAPI Dynamic Client and Code Generator
 Version: 0.0.0.9000
 Authors@R: 
     person("Egor", "Kotov", , "kotov.egor@gmail.com", role = c("aut", "cre", "cph"),
@@ -14,8 +14,10 @@ Encoding: UTF-8
 Roxygen: list(markdown = TRUE)
 RoxygenNote: 7.3.2
 Imports: 
+    curl,
     glue,
     httr2,
+    jsonlite,
     RcppSimdJson,
     stats,
     yaml

@@ -7,8 +7,7 @@
 oa3_generate_client(
   spec,
   out_file,
-  server = NULL,
-  throttle_rate = NULL,
+  ...,
   source_note = "auto",
   split_files = FALSE
 )
@@ -20,24 +19,12 @@ oa3_generate_client(
 this is the path for the R script file to be created. If \code{TRUE}, this is the
 path to the directory where individual R files will be saved.}
 
-\item{server}{Optional. The server to use as the default base URL. Can be an
-integer index selecting a server from the specification, a full URL string to
-a server defined in the specification, or a custom URL string to override
-all servers.}
-
-\item{throttle_rate}{Optional. A number to set as the default rate limit for
-all generated functions, passed to \code{httr2::req_throttle()}. For example,
-\code{15/60} would limit the client to 15 requests per minute. This can be
-overridden at runtime using the \code{.throttle_rate} control argument.}
+\item{...}{Default values for control arguments to be baked into the generated
+client. For example, \code{default_throttle_rate = 15/60} will set the default
+rate limit for all functions. See Details section for a full list.}
 
 \item{source_note}{A string that controls the source comment at the top of
-the generated file.
-\describe{
-\item{\code{"auto"} (default)}{For a remote \code{spec} URL, uses the full URL. For a
-local file, uses just the file name.}
-\item{\code{NULL}}{Omits the source comment line entirely.}
-\item{A custom string}{Uses the provided string as the source note.}
-}}
+the generated file.}
 
 \item{split_files}{A logical. If \code{FALSE} (the default), all functions are
 written to the single file specified by \code{out_file}. If \code{TRUE}, each function
@@ -49,22 +36,17 @@ containing fully-documented functions for each API endpoint. This creates a
 static, self-contained client with full IDE support for documentation and
 autocompletion.
 }
-\examples{
-\dontrun{
-# Generate a client with a default rate limit of 10 requests per minute
-oa3_generate_client(
-  spec = "path/to/openapi.yaml",
-  out_file = "R/my_api_client.R",
-  throttle_rate = 10/60
-)
-
-# Generate one .R file per function in a specific directory
-oa3_generate_client(
-  spec = "path/to/openapi.yaml",
-  out_file = "R/my_api_functions/",
-  split_files = TRUE
-)
-
-# After generating, run devtools::document() to build help files.
+\details{
+The \code{...} argument allows you to set the default behavior for the entire
+generated client. The available options are:
+\describe{
+\item{\code{default_return_as}}{Defaults to \code{"list"}.}
+\item{\code{default_json_parser}}{Defaults to \code{"RcppSimdJson"}.}
+\item{\code{default_headers}}{Defaults to \code{NULL}.}
+\item{\code{default_auth}}{Defaults to \code{NULL}.}
+\item{\code{default_throttle_rate}}{Defaults to \code{NULL}.}
+\item{\code{default_build_only}}{Defaults to \code{FALSE}.}
+\item{\code{default_server}}{Defaults to the first server in the spec.}
+\item{\code{default_referer}}{Defaults to \code{NULL}.}
 }
 }

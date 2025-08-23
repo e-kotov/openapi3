@@ -41,7 +41,7 @@ oa3_generate_client <- function(
   defaults <- list(...)
 
   # --- 1. Load Spec ---
-  api <- oa3_get_api(spec)
+  api <- oa3_read_api(spec)
 
   # --- Handle Server Selection ---
   base_url <- defaults$default_server %||% api$.internal$selected_server$url

@@ -9,7 +9,7 @@
 #'
 #' `r .format_docs_for_roxygen()`
 #'
-#' @param api An `oa3_api` object from `oa3_get_api()`.
+#' @param api An `oa3_api` object from `oa3_read_api()`.
 #' @param default_return_as The default return type for all operations.
 #' @param default_json_parser The default JSON parser for all operations.
 #' @param default_headers Default HTTP headers for all operations.
