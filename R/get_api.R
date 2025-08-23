@@ -11,9 +11,9 @@
 #' @export
 #' @examples
 #' \dontrun{
-#'   petstore_api <- oa3_load_spec("https://petstore3.swagger.io/api/v3/openapi.json")
+#'   petstore_api <- oa3_get_api("https://petstore3.swagger.io/api/v3/openapi.json")
 #' }
-oa3_load_spec <- function(spec_path) {
+oa3_get_api <- function(spec_path) {
   spec_text <- .fetch_spec(spec_path)
   api <- .parse_spec(spec_text, spec_path)
 
@@ -43,7 +43,7 @@ oa3_load_spec <- function(spec_path) {
 #' Displays a data frame of the servers defined in the OpenAPI specification,
 #' including their URL and description.
 #'
-#' @param api An `oa3_api` object from `oa3_load_spec()`.
+#' @param api An `oa3_api` object from `oa3_get_api()`.
 #' @return A `data.frame` with the server URLs and their descriptions.
 #' @export
 oa3_list_servers <- function(api) {
@@ -70,7 +70,7 @@ oa3_list_servers <- function(api) {
 #' Modifies the API object to use a different server. You can either select one
 #' from the specification or provide a custom override URL.
 #'
-#' @param api An `oa3_api` object from `oa3_load_spec()`.
+#' @param api An `oa3_api` object from `oa3_get_api()`.
 #' @param server The server to select from the specification's list. Can be an
 #'   integer index (e.g., `1`) or the full server URL string.
 #' @param override_url A string specifying a custom base URL to use, ignoring the
