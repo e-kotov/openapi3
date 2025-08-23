@@ -6,6 +6,9 @@
 \usage{
 oa3_choices(helper)
 }
+\arguments{
+\item{helper}{An oa3_helper function}
+}
 \description{
 Return allowed choices for an enum-aware helper (or NULL)
 }

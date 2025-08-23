@@ -208,6 +208,7 @@ print.oa3_schema_function <- function(x, ...) {
 }
 
 #' Return allowed choices for an enum-aware helper (or NULL)
+#' @param helper An oa3_helper function
 #' @export
 oa3_choices <- function(helper) attr(helper, "allowed") %||% NULL
 
