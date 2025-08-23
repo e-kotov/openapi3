@@ -200,8 +200,8 @@ oa3_build_operations <- function(
     )
   }
   path_expanded <- glue::glue_data(
-    .x = path_params,
-    .envir = path_template,
+    path_params,
+    path_template,
     .transformer = curl::curl_escape
   )
   req <- httr2::req_url_path_append(req, path_expanded)
@@ -270,6 +270,7 @@ oa3_build_operations <- function(
 
   req
 }
+
 
 .gather_operations <- function(api) {
   ops_list <- list()
