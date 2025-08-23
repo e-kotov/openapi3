@@ -9,7 +9,8 @@ oa3_generate_client(
   out_file,
   ...,
   source_note = "auto",
-  split_files = FALSE
+  split_files = FALSE,
+  path_prefix = NULL
 )
 }
 \arguments{
@@ -29,12 +30,16 @@ the generated file.}
 \item{split_files}{A logical. If \code{FALSE} (the default), all functions are
 written to the single file specified by \code{out_file}. If \code{TRUE}, each function
 is written to its own file within the directory specified by \code{out_file}.}
+
+\item{path_prefix}{Optional character vector; only operations whose paths
+start with any of these prefixes are generated.}
 }
 \description{
 This function reads an OpenAPI specification and writes an R script file
 containing fully-documented functions for each API endpoint. This creates a
 static, self-contained client with full IDE support for documentation and
-autocompletion.
+autocompletion. Request-body fields are exposed as formal arguments
+(required first, optional with \verb{= NULL}), in addition to a raw \code{.body}.
 }
 \details{
 The \code{...} argument allows you to set the default behavior for the entire
@@ -42,11 +47,14 @@ generated client. The available options are:
 \describe{
 \item{\code{default_return_as}}{Defaults to \code{"list"}.}
 \item{\code{default_json_parser}}{Defaults to \code{"RcppSimdJson"}.}
-\item{\code{default_headers}}{Defaults to \code{NULL}.}
+\item{\code{default_headers}}{Defaults to \code{list(Accept="*/*")}.}
 \item{\code{default_auth}}{Defaults to \code{NULL}.}
 \item{\code{default_throttle_rate}}{Defaults to \code{NULL}.}
 \item{\code{default_build_only}}{Defaults to \code{FALSE}.}
 \item{\code{default_server}}{Defaults to the first server in the spec.}
 \item{\code{default_referer}}{Defaults to \code{NULL}.}
+\item{\code{default_req_options}}{Defaults to \code{NULL} (named list for curl options).}
+\item{\code{default_json_auto_unbox}}{Defaults to \code{TRUE}.}
+\item{\code{default_handle_response}}{Defaults to \code{NULL} (function).}
 }
 }
