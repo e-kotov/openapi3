@@ -12,3 +12,5 @@
 ^reference$
 ^data-raw$
 ^\.DS_Store$
+^GEMINI\.md$
+^AGENTS\.md$
