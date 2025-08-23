@@ -175,7 +175,9 @@ oa3_set_server <- function(api, server = NULL, override_url = NULL) {
   lapply(servers, function(s) {
     if (!grepl("^https?://", s$url)) {
       parsed_spec_url <- httr2::url_parse(spec_path)
-      s$url <- httr2::url_build(parsed_spec_url, path = s$url)
+      # set the path on the parsed URL object, then build
+      parsed_spec_url$path <- s$url
+      s$url <- httr2::url_build(parsed_spec_url)
     }
     s
   })

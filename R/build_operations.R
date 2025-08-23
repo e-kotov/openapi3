@@ -19,7 +19,7 @@
 #' @param default_server The default server URL for all operations.
 #' @param default_referer The default Referer header for all operations.
 #' @param default_req_options Default curl options (list) passed to `httr2::req_options()`.
-#' @param default_json_auto_unbox Default value for `.json_auto_unbox` (logical, default FALSE).
+#' @param default_json_auto_unbox Default value for `.json_auto_unbox` (logical, default TRUE).
 #' @param default_handle_response Default response handler function (or NULL).
 #' @param path_prefix Optional character vector; only operations under paths that start with any of these prefixes are built.
 #'
@@ -36,7 +36,7 @@ oa3_build_operations <- function(
   default_server = NULL,
   default_referer = NULL,
   default_req_options = NULL,
-  default_json_auto_unbox = FALSE,
+  default_json_auto_unbox = TRUE,
   default_handle_response = NULL,
   path_prefix = NULL
 ) {
@@ -69,42 +69,178 @@ oa3_build_operations <- function(
   op_functions
 }
 
-# --- Internal Hybrid Function Generator ---
-.create_operation_function <- function(op_def, api, defaults) {
-  params <- op_def$parameters %||% list()
-  arg_names <- vapply(params, function(p) .sanitize_name(p$name), character(1))
-  fn_args <- stats::setNames(rep(list(NULL), length(arg_names)), arg_names)
+# --- Internal helpers for schema/body introspection -------------------------
 
-  if (!is.null(op_def$requestBody)) {
-    fn_args$.body <- NULL
+.pref_media <- function(content_names) {
+  if (length(content_names) == 0) {
+    return(NULL)
+  }
+  if ("application/json" %in% content_names) {
+    return("application/json")
+  }
+  content_names[[1L]]
+}
+
+.deref <- function(api, ref) {
+  if (!is.character(ref) || !length(ref) || !startsWith(ref, "#/")) {
+    return(NULL)
+  }
+  parts <- strsplit(sub("^#/", "", ref), "/", fixed = TRUE)[[1]]
+  obj <- api
+  for (p in parts) {
+    obj <- obj[[p]]
+  }
+  obj
+}
+
+.resolve_schema <- function(api, s) {
+  if (is.null(s)) {
+    return(list())
+  }
+  if (!is.null(s$`$ref`)) {
+    target <- .deref(api, s$`$ref`)
+    return(.resolve_schema(api, target) %||% s)
+  }
+  s
+}
+
+.collect_schema_object <- function(api, s) {
+  s <- .resolve_schema(api, s)
+  props <- list()
+  req <- character()
+  if (!is.null(s$allOf)) {
+    for (it in s$allOf) {
+      sub <- .collect_schema_object(api, it)
+      if (length(sub$properties)) {
+        props <- c(props, sub$properties)
+      }
+      if (length(sub$required)) req <- unique(c(req, sub$required))
+    }
+  } else {
+    props <- s$properties %||% list()
+    req <- unlist(s$required %||% character(), use.names = FALSE)
+  }
+  list(properties = props, required = req)
+}
+
+.extract_body_props <- function(api, op_def, existing_arg_names = character()) {
+  rb <- op_def$requestBody
+  if (is.null(rb) || is.null(rb$content) || !length(rb$content)) {
+    return(list())
+  }
+  ct <- .pref_media(names(rb$content))
+  if (is.null(ct)) {
+    return(list())
+  }
+  sch <- rb$content[[ct]]$schema %||% NULL
+  if (is.null(sch)) {
+    return(list())
   }
 
-  fn_args <- c(
-    fn_args,
-    list(
-      .return_as = NULL,
-      .json_parser = NULL,
-      .headers = NULL,
-      .auth = NULL,
-      .throttle_rate = NULL,
-      .build_only = NULL,
-      .server = NULL,
-      .referer = NULL,
-      .req_options = NULL,
-      .handle_response = NULL,
-      .json_auto_unbox = NULL,
-      ... = quote(expr = )
+  obj <- .collect_schema_object(api, sch)
+  props <- obj$properties
+  if (!length(props)) {
+    return(list())
+  }
+
+  used <- unique(existing_arg_names)
+  out <- list()
+  for (orig in names(props)) {
+    p <- .resolve_schema(api, props[[orig]])
+    typ <- p$type %||% "any"
+    desc <- paste(unlist(p$description %||% ""), collapse = "\n")
+    fm <- .sanitize_name(orig)
+    base <- fm
+    k <- 1L
+    while (fm %in% used) {
+      fm <- paste0(base, "_body", if (k > 1) k else "")
+      k <- k + 1L
+    }
+    used <- c(used, fm)
+    out[[length(out) + 1L]] <- list(
+      original = orig,
+      formal = fm,
+      required = isTRUE(orig %in% obj$required),
+      type = typ,
+      description = desc
     )
+  }
+  out
+}
+
+# --- Internal Hybrid Function Generator ---
+.create_operation_function <- function(op_def, api, defaults) {
+  # Path/query/header params
+  params <- op_def$parameters %||% list()
+  param_names <- vapply(
+    params,
+    function(p) .sanitize_name(p$name),
+    character(1)
   )
 
-  fn_body <- body(function() {
-    # capture the call without expanding dots; we don't need to expand here
+  # Request-body properties as formals
+  body_spec <- .extract_body_props(
+    api,
+    op_def,
+    existing_arg_names = param_names
+  )
+  body_req_names <- vapply(
+    Filter(function(x) x$required, body_spec),
+    `[[`,
+    "",
+    "formal"
+  )
+  body_opt_names <- vapply(
+    Filter(function(x) !x$required, body_spec),
+    `[[`,
+    "",
+    "formal"
+  )
+
+  # Build formals as a proper pairlist:
+  # - params (NULL default)
+  # - body required (NULL) then body optional (=NULL)
+  # - .body, control args, ...
+  f_params <- stats::setNames(rep(list(NULL), length(param_names)), param_names)
+  f_body_req <- stats::setNames(
+    rep(list(NULL), length(body_req_names)),
+    body_req_names
+  ) # <- REQUIRED NOW NULL
+  f_body_opt <- stats::setNames(
+    rep(list(NULL), length(body_opt_names)),
+    body_opt_names
+  )
+
+  control <- list(
+    .return_as = NULL,
+    .json_parser = NULL,
+    .headers = NULL,
+    .auth = NULL,
+    .throttle_rate = NULL,
+    .build_only = NULL,
+    .server = NULL,
+    .referer = NULL,
+    .req_options = NULL,
+    .handle_response = NULL,
+    .json_auto_unbox = NULL,
+    ... = quote(expr = )
+  )
+
+  form_list <- c(
+    f_params,
+    f_body_req,
+    f_body_opt,
+    if (!is.null(op_def$requestBody)) list(.body = NULL) else list(),
+    control
+  )
+
+  fn <- function() {}
+  formals(fn) <- as.pairlist(form_list)
+
+  # Function body: evaluate args lazily then execute
+  body(fn) <- body(function() {
     mc <- match.call(expand.dots = FALSE)
-
-    # turn call into a list of *expressions* (unevaluated)
     all_args <- as.list(mc)[-1]
-
-    # evaluate user-supplied expressions in the caller's environment
     eval_env <- parent.frame()
     for (nm in names(all_args)) {
       val <- all_args[[nm]]
@@ -112,76 +248,99 @@ oa3_build_operations <- function(
         all_args[[nm]] <- eval(val, envir = eval_env)
       }
     }
-
-    # fill in any missing formals (defaults like NULL etc.)
+    # fill in any missing formals (skip "..." entirely)
     formal_args <- formals()
     for (arg_name in names(formal_args)) {
+      if (identical(arg_name, "...")) {
+        next
+      }
       if (!arg_name %in% names(all_args)) {
         all_args[[arg_name]] <- formal_args[[arg_name]]
       }
     }
-
     .execute_operation(op_def, api, all_args)
   })
 
+  # Closure env with mapping for body fields (formal -> JSON key)
   fn_env <- new.env(parent = globalenv())
-  fn_env$op_def <- op_def
+  if (length(body_spec)) {
+    fn_env$op_def <- op_def
+    fn_env$op_def$.__body_args_map <- stats::setNames(
+      vapply(body_spec, `[[`, "", "original"),
+      vapply(body_spec, `[[`, "", "formal")
+    )
+    fn_env$op_def$.__body_args_spec <- body_spec
+  } else {
+    fn_env$op_def <- op_def
+  }
   fn_env$api <- api
-  fn_env$defaults <- defaults # Store all defaults in the function's closure
+  fn_env$defaults <- defaults
   fn_env$.execute_operation <- .execute_operation
   fn_env$.build_request <- .build_request
   fn_env$`%||%` <- `%||%`
   fn_env$.sanitize_name <- .sanitize_name
 
-  fn <- function() {}
-  formals(fn) <- fn_args
-  body(fn) <- fn_body
   environment(fn) <- fn_env
-  attr(fn, "definition") <- op_def
+  attr(fn, "definition") <- fn_env$op_def
   class(fn) <- "oa3_operation"
-  return(fn)
+  fn
 }
 
-# --- This function contains the actual logic ---
+# --- Execute ---
 .execute_operation <- function(op_def, api, all_args) {
   defaults <- environment()$defaults
   req <- .build_request(op_def, api, all_args, defaults)
 
-  build_only <- all_args$.build_only %||% defaults$build_only
-  if (isTRUE(build_only)) {
+  if (isTRUE(all_args$.build_only %||% defaults$build_only)) {
     return(req)
   }
 
   resp <- httr2::req_perform(req)
 
-  # Optional response handler overrides everything else
   handler <- all_args$.handle_response %||% defaults$handle_response
   if (!is.null(handler) && is.function(handler)) {
     return(handler(resp))
   }
 
+  # --- Make the switches bulletproof ---
   return_as <- all_args$.return_as %||% defaults$return_as
+  return_as <- if (is.null(return_as)) "list" else as.character(return_as)[1L]
+
   json_parser <- all_args$.json_parser %||% defaults$json_parser
+  json_parser <- if (is.null(json_parser)) {
+    "RcppSimdJson"
+  } else {
+    as.character(json_parser)[1L]
+  }
 
   switch(
     return_as,
-    "raw" = return(resp),
-    "string" = return(httr2::resp_body_string(resp)),
-    "list" = {
-      switch(
-        json_parser,
-        "RcppSimdJson" = {
-          return(RcppSimdJson::fparse(httr2::resp_body_string(resp)))
-        },
-        "jsonlite" = return(httr2::resp_body_json(resp)),
-        stop("Unknown .json_parser: '", json_parser, "'.", call. = FALSE)
-      )
-    },
+    "raw" = resp,
+    "string" = httr2::resp_body_string(resp),
+    "list" = switch(
+      json_parser,
+      "RcppSimdJson" = {
+        if (!requireNamespace("RcppSimdJson", quietly = TRUE)) {
+          # graceful fallback
+          return(httr2::resp_body_json(resp))
+        }
+        RcppSimdJson::fparse(httr2::resp_body_string(resp))
+      },
+      "jsonlite" = httr2::resp_body_json(resp),
+      stop("Unknown .json_parser: '", json_parser, "'.", call. = FALSE)
+    ),
     stop("Unknown .return_as: '", return_as, "'.", call. = FALSE)
   )
 }
 
-# --- .build_request ---
+
+# glue transformer that URL-encodes path vars
+.glue_urlenc <- function(text, envir) {
+  val <- eval(parse(text = text), envir = envir)
+  curl::curl_escape(as.character(val))
+}
+
+# --- Build request ---
 .build_request <- function(op_def, api, args, defaults) {
   server_url <- args$.server %||%
     defaults$server %||%
@@ -189,16 +348,14 @@ oa3_build_operations <- function(
   req <- httr2::request(server_url)
   req <- httr2::req_method(req, method = op_def$method)
 
-  # Parameters (path/query/header)
+  # Parameters
   params <- op_def$parameters %||% list()
   path_params <- list()
-
   for (p in params) {
     arg_val <- args[[.sanitize_name(p$name)]]
     if (is.null(arg_val)) {
       next
     }
-
     param_in <- p[["in"]]
     if (is.null(param_in) || !is.character(param_in) || length(param_in) != 1) {
       warning(
@@ -209,13 +366,9 @@ oa3_build_operations <- function(
       )
       next
     }
-
-    if (param_in == "query") {
-      if (!is.null(arg_val) && !is.atomic(arg_val)) {
-        arg_val <- as.character(arg_val)
-      }
+    if (param_in == "query" && !is.null(arg_val) && !is.atomic(arg_val)) {
+      arg_val <- as.character(arg_val)
     }
-
     switch(
       param_in,
       path = {
@@ -236,24 +389,24 @@ oa3_build_operations <- function(
     )
   }
 
+  # Path expansion
   path_template <- names(op_def$path)
   if (length(path_template) != 1 || !is.character(path_template)) {
     stop(
-      "Internal error: Could not determine a valid path template for operation '",
+      "Internal error: invalid path template for '",
       op_def$operationId,
       "'.",
       call. = FALSE
     )
   }
-
-  path_expanded <- glue::glue_data(
+  path_expanded <- as.character(glue::glue_data(
     path_params,
     path_template,
-    .transformer = curl::curl_escape
-  )
+    .transformer = .glue_urlenc
+  ))
   req <- httr2::req_url_path_append(req, path_expanded)
 
-  # Body
+  # Body assembly from mapped body formals (formal -> original JSON key)
   if (!is.null(op_def$requestBody)) {
     body_content <- args$.body
     if (is.null(body_content)) {
@@ -263,10 +416,46 @@ oa3_build_operations <- function(
         character(1)
       )
       control_arg_names <- names(.get_control_arg_docs())
-      known_arg_names <- c(formal_param_names, control_arg_names)
-      body_args_names <- setdiff(names(args), known_arg_names)
-      body_args <- args[body_args_names]
-      if (length(body_args) > 0) body_content <- body_args
+      body_map <- op_def$.__body_args_map %||% character()
+
+      collected <- list()
+      if (length(body_map)) {
+        for (fm in names(body_map)) {
+          val <- args[[fm]]
+          if (!is.null(val)) collected[[body_map[[fm]]]] <- val
+        }
+      }
+      # extras from ... (non-param, non-control, non-mapped)
+      known <- c(formal_param_names, control_arg_names, names(body_map))
+      extra_names <- setdiff(names(args), known)
+      # CRITICAL: never include "..." as a body field
+      extra_names <- setdiff(extra_names, "...")
+      if (length(extra_names)) {
+        extras <- args[extra_names]
+        collected <- c(collected, extras)
+      }
+      if (length(collected)) {
+        # look up the required fields we discovered when building the function
+        req_fields <- vapply(
+          op_def$.__body_args_spec %||% list(),
+          function(x) if (isTRUE(x$required)) x$original else NA_character_,
+          ""
+        )
+        req_fields <- req_fields[!is.na(req_fields)]
+
+        missing <- setdiff(req_fields, names(collected))
+        if (length(missing)) {
+          stop(
+            sprintf(
+              "Missing required request body field(s): %s",
+              paste(missing, collapse = ", ")
+            ),
+            call. = FALSE
+          )
+        }
+
+        body_content <- collected
+      }
     }
 
     if (!is.null(body_content)) {
@@ -279,11 +468,30 @@ oa3_build_operations <- function(
           call. = FALSE
         )
       }
-      content_type <- content_types[[1L]]
-
+      content_type <- .pref_media(content_types)
       json_auto_unbox <- isTRUE(
         args$.json_auto_unbox %||% defaults$json_auto_unbox
       )
+
+      # If we're going to auto-unbox, protect array-typed fields
+      if (
+        !is.null(body_content) &&
+          isTRUE(args$.json_auto_unbox %||% defaults$json_auto_unbox)
+      ) {
+        spec <- op_def$.__body_args_spec %||% list()
+        if (length(spec)) {
+          for (sp in spec) {
+            if (identical(sp$type, "array")) {
+              key <- sp$original
+              if (
+                !is.null(body_content[[key]]) && !is.list(body_content[[key]])
+              ) {
+                body_content[[key]] <- as.list(unname(body_content[[key]]))
+              }
+            }
+          }
+        }
+      }
 
       req <- switch(
         content_type,
@@ -296,22 +504,18 @@ oa3_build_operations <- function(
           req,
           !!!body_content
         ),
-        "multipart/form-data" = httr2::req_body_multipart(
-          req,
-          !!!body_content
-        ),
+        "multipart/form-data" = httr2::req_body_multipart(req, !!!body_content),
         httr2::req_body_json(req, body_content, auto_unbox = json_auto_unbox)
       )
     }
   }
 
   # Auth
-  auth <- args$.auth %||% defaults$auth
-  if (!is.null(auth)) {
-    req <- httr2::req_auth_bearer_token(req, auth)
+  if (!is.null(args$.auth %||% defaults$auth)) {
+    req <- httr2::req_auth_bearer_token(req, args$.auth %||% defaults$auth)
   }
 
-  # Headers (+ default Accept fallback)
+  # Headers (+ Accept fallback)
   headers <- defaults$headers
   if (!is.null(args$.headers)) {
     headers <- c(headers, args$.headers)
@@ -319,24 +523,27 @@ oa3_build_operations <- function(
   if (!is.null(headers)) {
     req <- httr2::req_headers(req, !!!headers)
   }
-  # ensure Accept present
   if (is.null(headers) || !any(tolower(names(headers)) == "accept")) {
     req <- httr2::req_headers(req, Accept = "*/*")
   }
 
   # Referer
-  referer <- args$.referer %||% defaults$referer
-  if (!is.null(referer)) {
-    req <- httr2::req_headers(req, Referer = referer)
+  if (!is.null(args$.referer %||% defaults$referer)) {
+    req <- httr2::req_headers(
+      req,
+      Referer = (args$.referer %||% defaults$referer)
+    )
   }
 
-  # Throttling
-  throttle_rate <- args$.throttle_rate %||% defaults$throttle_rate
-  if (!is.null(throttle_rate)) {
-    req <- httr2::req_throttle(req, rate = throttle_rate)
+  # Throttle
+  if (!is.null(args$.throttle_rate %||% defaults$throttle_rate)) {
+    req <- httr2::req_throttle(
+      req,
+      rate = (args$.throttle_rate %||% defaults$throttle_rate)
+    )
   }
 
-  # req_options (curl)
+  # Curl options
   req_opts <- args$.req_options %||% defaults$req_options
   if (!is.null(req_opts)) {
     if (!is.list(req_opts)) {
@@ -348,30 +555,17 @@ oa3_build_operations <- function(
   req
 }
 
-# --- helpers used by builder/generator ---
+# --- Operation gathering (with parameter $ref resolution, filtering) --------
 .gather_operations <- function(api, path_prefix = NULL) {
   ops_list <- list()
 
-  .deref <- function(ref) {
-    if (!is.character(ref) || !length(ref) || !startsWith(ref, "#/")) {
-      return(NULL)
-    }
-    parts <- strsplit(sub("^#/", "", ref), "/", fixed = TRUE)[[1]]
-    obj <- api
-    for (p in parts) {
-      obj <- obj[[p]]
-    }
-    obj
-  }
-
   .resolve_param <- function(p) {
     if (!is.null(p$`$ref`)) {
-      return(.deref(p$`$ref`) %||% p)
+      return(.deref(api, p$`$ref`) %||% p)
     }
     p
   }
 
-  # Path filtering predicate
   .keep_path <- function(pth) {
     if (is.null(path_prefix) || length(path_prefix) == 0) {
       return(TRUE)
@@ -383,8 +577,8 @@ oa3_build_operations <- function(
     if (!.keep_path(path_name)) {
       next
     }
-
     path_item <- api$paths[[path_name]]
+
     path_params_raw <- path_item$parameters %||% list()
     path_params <- Filter(
       function(p) !is.null(p$name) && !is.null(p$`in`),
@@ -406,16 +600,13 @@ oa3_build_operations <- function(
         next
       }
 
-      # Fallback operationId if missing
       if (is.null(op$operationId) || !nzchar(op$operationId)) {
-        fallback <- paste0(
+        op$operationId <- paste0(
           toupper(method),
           "_",
           gsub("[^A-Za-z0-9]+", "_", gsub("[{}]", "", path_name))
         )
-        op$operationId <- fallback
       }
-
       op$method <- toupper(method)
       op$path <- stats::setNames(list(path_item), path_name)
 
@@ -425,16 +616,9 @@ oa3_build_operations <- function(
         lapply(op_params_raw, .resolve_param)
       )
 
-      combined_params_list <- c(path_params, op_params)
-      param_names <- vapply(
-        combined_params_list,
-        function(p) paste(p$name, p$`in`),
-        character(1)
-      )
-      unique_params <- combined_params_list[
-        !duplicated(param_names, fromLast = TRUE)
-      ]
-      op$parameters <- unique_params
+      combined <- c(path_params, op_params)
+      key <- vapply(combined, function(p) paste(p$name, p$`in`), character(1))
+      op$parameters <- combined[!duplicated(key, fromLast = TRUE)]
 
       ops_list[[op$operationId]] <- op
     }
