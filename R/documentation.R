@@ -7,6 +7,7 @@
     ".json_parser" = "A string specifying which parser to use when .return_as = 'list'. Defaults to 'RcppSimdJson' (faster) or 'jsonlite'. Beware that their output may differ slightly.",
     ".headers" = "A named list of extra HTTP headers to add to the request.",
     ".auth" = "An authentication token or method (e.g., a bearer token string).",
+    ".throttle_rate" = "A number to pass to `httr2::req_throttle()` to limit the rate of requests. For example, `15/60` means 15 requests per minute. This overrides any default rate set at client generation time.",
     ".build_only" = "A logical. If TRUE, the function will build and return the httr2_request object without performing it. Defaults to FALSE.",
     ".server" = "A string to override the base URL for this specific request. If provided, it will be used instead of the default server URL."
   )
