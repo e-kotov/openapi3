@@ -8,6 +8,7 @@ oa3_generate_client(
   spec,
   out_file,
   server = NULL,
+  throttle_rate = NULL,
   source_note = "auto",
   split_files = FALSE
 )
@@ -23,6 +24,11 @@ path to the directory where individual R files will be saved.}
 integer index selecting a server from the specification, a full URL string to
 a server defined in the specification, or a custom URL string to override
 all servers.}
+
+\item{throttle_rate}{Optional. A number to set as the default rate limit for
+all generated functions, passed to \code{httr2::req_throttle()}. For example,
+\code{15/60} would limit the client to 15 requests per minute. This can be
+overridden at runtime using the \code{.throttle_rate} control argument.}
 
 \item{source_note}{A string that controls the source comment at the top of
 the generated file.
@@ -45,10 +51,11 @@ autocompletion.
 }
 \examples{
 \dontrun{
-# Generate a single client file (default behavior)
+# Generate a client with a default rate limit of 10 requests per minute
 oa3_generate_client(
   spec = "path/to/openapi.yaml",
-  out_file = "R/my_api_client.R"
+  out_file = "R/my_api_client.R",
+  throttle_rate = 10/60
 )
 
 # Generate one .R file per function in a specific directory

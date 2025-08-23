@@ -7,7 +7,7 @@
 #'   either JSON or YAML format.
 #'
 #' @return An `oa3_api` object, which is a list containing the parsed and
-#'   normalized specification, ready to be used by `oa3_get_operations()`.
+#'   normalized specification, ready to be used by `oa3_build_operations()`.
 #' @export
 #' @examples
 #' \dontrun{
