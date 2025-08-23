@@ -9,7 +9,7 @@
 #'
 #' `r .format_docs_for_roxygen()`
 #'
-#' @param api An `oa3_api` object from `oa3_load_spec()`.
+#' @param api An `oa3_api` object from `oa3_get_api()`.
 #' @return A named list of functions, where each name is the `operationId`.
 #' @export
 oa3_get_operations <- function(api) {
@@ -94,7 +94,7 @@ oa3_get_operations <- function(api) {
     "list" = {
       switch(
         parser,
-        "rcppsimdjson" = {
+        "RcppSimdJson" = {
           return(RcppSimdJson::fparse(httr2::resp_body_string(resp)))
         },
         "jsonlite" = return(httr2::resp_body_json(resp)),

@@ -164,3 +164,39 @@ print.oa3_operations <- function(x, ...) {
 
   invisible(x)
 }
+
+#' @export
+print.oa3_schema_function <- function(x, ...) {
+  schema_name <- attr(x, "schema_name")
+  schema_def <- attr(x, "schema_def")
+
+  # --- Header ---
+  cat(
+    .bold("<OpenAPI Schema Helper: "),
+    .bold(schema_name),
+    .bold("()>\n"),
+    sep = ""
+  )
+  if (!is.null(schema_def$description)) {
+    .cat_wrapped(schema_def$description, indent = 0)
+  }
+  cat(strrep("-", getOption("width", 80)), "\n")
+  cat(.bold("Properties (Arguments):\n\n"))
+
+  properties <- schema_def$properties %||% list()
+  if (length(properties) == 0) {
+    .cat_wrapped("(No properties defined)", indent = 2)
+  } else {
+    for (prop_name in names(properties)) {
+      prop <- properties[[prop_name]]
+      # Print property name and type
+      cat(sprintf("  - %s <%s>\n", .bold(prop_name), prop$type %||% "any"))
+      # Print property description
+      if (!is.null(prop$description)) {
+        .cat_wrapped(prop$description, indent = 6)
+      }
+      cat("\n") # Add spacing
+    }
+  }
+  invisible(x)
+}
