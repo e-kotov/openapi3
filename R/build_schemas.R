@@ -9,7 +9,7 @@
 #' @return A named list of functions with class `oa3_schemas`. Each function
 #'   corresponds to a schema and has named arguments for the schema's properties.
 #' @export
-oa3_get_schemas <- function(api) {
+oa3_build_schemas <- function(api) {
   if (!inherits(api, "oa3_api")) {
     stop("Input must be an 'oa3_api' object.", call. = FALSE)
   }

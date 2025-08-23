@@ -12,7 +12,7 @@ either JSON or YAML format.}
 }
 \value{
 An \code{oa3_api} object, which is a list containing the parsed and
-normalized specification, ready to be used by \code{oa3_get_operations()}.
+normalized specification, ready to be used by \code{oa3_build_operations()}.
 }
 \description{
 Fetches and parses an OpenAPI v3 specification from a URL or local file path,
