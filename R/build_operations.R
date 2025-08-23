@@ -82,13 +82,30 @@ oa3_build_operations <- function(
   )
 
   fn_body <- body(function() {
-    all_args <- as.list(match.call())[-1]
+    # capture the call without expanding dots; we don't need to expand here
+    mc <- match.call(expand.dots = FALSE)
+
+    # turn call into a list of *expressions* (unevaluated)
+    all_args <- as.list(mc)[-1]
+
+    # evaluate user-supplied expressions in the caller's environment
+    eval_env <- parent.frame()
+    for (nm in names(all_args)) {
+      val <- all_args[[nm]]
+      # promises are language/symbol; evaluate them
+      if (is.language(val) || is.symbol(val)) {
+        all_args[[nm]] <- eval(val, envir = eval_env)
+      }
+    }
+
+    # fill in any missing formals (defaults like NULL etc.)
     formal_args <- formals()
     for (arg_name in names(formal_args)) {
       if (!arg_name %in% names(all_args)) {
         all_args[[arg_name]] <- formal_args[[arg_name]]
       }
     }
+
     .execute_operation(op_def, api, all_args)
   })
 
@@ -161,6 +178,11 @@ oa3_build_operations <- function(
     }
 
     param_in <- p[["in"]]
+    if (param_in == "query") {
+      if (!is.null(arg_val) && !is.atomic(arg_val)) {
+        arg_val <- as.character(arg_val)
+      }
+    }
     if (is.null(param_in) || !is.character(param_in) || length(param_in) != 1) {
       warning(
         "Skipping parameter '",
