@@ -171,7 +171,6 @@ print.oa3_schema_function <- function(x, ...) {
   schema_name <- attr(x, "schema_name")
   schema_def <- attr(x, "schema_def")
 
-  # --- Header ---
   cat(
     .bold("<OpenAPI Schema Helper: "),
     .bold(schema_name),
@@ -181,23 +180,82 @@ print.oa3_schema_function <- function(x, ...) {
   if (!is.null(schema_def$description)) {
     .cat_wrapped(schema_def$description, indent = 0)
   }
+
+  # If enum present, surface it prominently
+  if (!is.null(schema_def$enum)) {
+    cat(strrep("-", getOption("width", 80)), "\n")
+    cat(.bold("Enum values:\n\n"))
+    .cat_wrapped(paste(schema_def$enum, collapse = ", "), indent = 2)
+    cat("\n")
+  }
+
   cat(strrep("-", getOption("width", 80)), "\n")
   cat(.bold("Properties (Arguments):\n\n"))
-
   properties <- schema_def$properties %||% list()
   if (length(properties) == 0) {
     .cat_wrapped("(No properties defined)", indent = 2)
   } else {
     for (prop_name in names(properties)) {
       prop <- properties[[prop_name]]
-      # Print property name and type
-      cat(sprintf("  - %s <%s>\n", .bold(prop_name), prop$type %||% "any"))
-      # Print property description
+      cat(sprintf(" - %s <%s>\n", .bold(prop_name), prop$type %||% "any"))
       if (!is.null(prop$description)) {
         .cat_wrapped(prop$description, indent = 6)
       }
-      cat("\n") # Add spacing
+      cat("\n")
     }
+  }
+  invisible(x)
+}
+
+#' Return allowed choices for an enum-aware helper (or NULL)
+#' @export
+oa3_choices <- function(helper) attr(helper, "allowed") %||% NULL
+
+
+#' @export
+print.oa3_helper <- function(x, ..., show_body = FALSE) {
+  nm <- attr(x, "helper_name") %||% "<helper>"
+  enum_name <- attr(x, "enum_name")
+  allowed <- attr(x, "allowed")
+  ttoks <- attr(x, "tuple_tokens")
+  topt <- attr(x, "tuple_optional")
+  tdelim <- attr(x, "tuple_delim")
+
+  cat(.bold(sprintf("<Helper %s>\n", nm)))
+  cat(strrep("-", getOption("width", 80)), "\n")
+
+  if (!is.null(enum_name)) {
+    cat(.bold("Enum: "), enum_name, "\n", sep = "")
+  }
+  if (!is.null(allowed)) {
+    cat(.bold("Allowed values:\n"))
+    .cat_wrapped(paste(allowed, collapse = ", "), indent = 2)
+    cat("\n")
+    # show QUOTED example values
+    ex <- paste(
+      sprintf('"%s"', utils::head(allowed, min(3L, length(allowed)))),
+      collapse = ", "
+    )
+    cat(.bold("Usage: "), sprintf("%s(values = c(%s))\n", nm, ex))
+  } else if (!is.null(ttoks)) {
+    # tuple display + correct NULLs for optional args
+    display <- ifelse(topt, paste0("[", ttoks, "]"), ttoks)
+    cat(
+      .bold("Tuple format: "),
+      paste(display, collapse = if (identical(tdelim, ";")) "; " else ", "),
+      "\n",
+      sep = ""
+    )
+    usage_sig <- paste(
+      ifelse(topt, paste0(ttoks, " = NULL"), ttoks),
+      collapse = ", "
+    )
+    cat(.bold("Usage: "), sprintf("%s(%s)\n", nm, usage_sig))
+  }
+
+  if (isTRUE(show_body)) {
+    cat(strrep("-", getOption("width", 80)), "\n")
+    print(unclass(x))
   }
   invisible(x)
 }
