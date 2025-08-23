@@ -232,10 +232,8 @@ oa3_generate_client <- function(
 .build_function_body <- function(op_def, base_url) {
   c(
     sprintf(" base_url <- .server %%||%% \"%s\"", base_url),
-    sprintf(
-      " req <- httr2::request(base_url) |> httr2::req_method(\"%s\")",
-      op_def$method
-    ),
+    sprintf(" req <- httr2::request(server_url)"),
+    sprintf(" req <- httr2::req_method(req, method = \"%s\")", op_def$method),
     "",
     " # Path parameters",
     vapply(

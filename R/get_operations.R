@@ -108,8 +108,8 @@ oa3_get_operations <- function(api) {
 # --- .build_request ---
 .build_request <- function(op_def, api, args) {
   server_url <- args$.server %||% api$.internal$selected_server$url
-  req <- httr2::request(server_url) |>
-    httr2::req_method(op_def$method)
+  req <- httr2::request(server_url)
+  req <- httr2::req_method(req, method = op_def$method)
 
   params <- op_def$parameters %||% list()
   path_params <- list()
@@ -159,9 +159,9 @@ oa3_get_operations <- function(api) {
     )
   }
   path_expanded <- glue::glue_data(
-    path_params,
-    path_template,
-    .transformer = httr2::req_url_path_fragment
+    .x = path_params,
+    .envir = path_template,
+    .transformer = curl::curl_escape
   )
   req <- httr2::req_url_path_append(req, path_expanded)
 

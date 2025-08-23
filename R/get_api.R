@@ -141,7 +141,8 @@ oa3_set_server <- function(api, server = NULL, override_url = NULL) {
 .fetch_spec <- function(path) {
   is_http <- grepl("^https?://", path, ignore.case = TRUE)
   if (is_http) {
-    resp <- httr2::request(path) |> httr2::req_perform()
+    req <- httr2::request(path)
+    resp <- httr2::req_perform(req)
     httr2::resp_body_string(resp)
   } else if (file.exists(path)) {
     readChar(path, file.info(path)$size, useBytes = TRUE)
