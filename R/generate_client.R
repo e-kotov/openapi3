@@ -9,77 +9,42 @@
 #' @param out_file The path for the output. If `split_files` is `FALSE` (default),
 #' this is the path for the R script file to be created. If `TRUE`, this is the
 #' path to the directory where individual R files will be saved.
-#' @param server Optional. The server to use as the default base URL. Can be an
-#' integer index selecting a server from the specification, a full URL string to
-#' a server defined in the specification, or a custom URL string to override
-#' all servers.
-#' @param throttle_rate Optional. A number to set as the default rate limit for
-#' all generated functions, passed to `httr2::req_throttle()`. For example,
-#' `15/60` would limit the client to 15 requests per minute. This can be
-#' overridden at runtime using the `.throttle_rate` control argument.
+#' @param ... Default values for control arguments to be baked into the generated
+#'   client. For example, `default_throttle_rate = 15/60` will set the default
+#'   rate limit for all functions. See Details section for a full list.
 #' @param source_note A string that controls the source comment at the top of
 #' the generated file.
-#' \describe{
-#' \item{`"auto"` (default)}{For a remote `spec` URL, uses the full URL. For a
-#' local file, uses just the file name.}
-#' \item{`NULL`}{Omits the source comment line entirely.}
-#' \item{A custom string}{Uses the provided string as the source note.}
-#' }
 #' @param split_files A logical. If `FALSE` (the default), all functions are
 #' written to the single file specified by `out_file`. If `TRUE`, each function
 #' is written to its own file within the directory specified by `out_file`.
-#' @export
-#' @examples
-#' \dontrun{
-#' # Generate a client with a default rate limit of 10 requests per minute
-#' oa3_generate_client(
-#'   spec = "path/to/openapi.yaml",
-#'   out_file = "R/my_api_client.R",
-#'   throttle_rate = 10/60
-#' )
-#'
-#' # Generate one .R file per function in a specific directory
-#' oa3_generate_client(
-#'   spec = "path/to/openapi.yaml",
-#'   out_file = "R/my_api_functions/",
-#'   split_files = TRUE
-#' )
-#'
-#' # After generating, run devtools::document() to build help files.
+#' @details
+#' The `...` argument allows you to set the default behavior for the entire
+#' generated client. The available options are:
+#' \describe{
+#'   \item{`default_return_as`}{Defaults to `"list"`.}
+#'   \item{`default_json_parser`}{Defaults to `"RcppSimdJson"`.}
+#'   \item{`default_headers`}{Defaults to `NULL`.}
+#'   \item{`default_auth`}{Defaults to `NULL`.}
+#'   \item{`default_throttle_rate`}{Defaults to `NULL`.}
+#'   \item{`default_build_only`}{Defaults to `FALSE`.}
+#'   \item{`default_server`}{Defaults to the first server in the spec.}
+#'   \item{`default_referer`}{Defaults to `NULL`.}
 #' }
+#' @export
 oa3_generate_client <- function(
   spec,
   out_file,
-  server = NULL,
-  throttle_rate = NULL,
+  ...,
   source_note = "auto",
   split_files = FALSE
 ) {
+  defaults <- list(...)
+
   # --- 1. Load Spec ---
   api <- oa3_get_api(spec)
 
   # --- Handle Server Selection ---
-  base_url <- NULL
-  if (!is.null(server)) {
-    if (
-      is.numeric(server) &&
-        server > 0 &&
-        server <= length(api$.internal$servers)
-    ) {
-      base_url <- api$.internal$servers[[server]]$url
-    } else if (is.character(server)) {
-      for (s in api$.internal$servers) {
-        if (s$url == server) {
-          base_url <- s$url
-          break
-        }
-      }
-      if (is.null(base_url)) base_url <- server
-    } else {
-      warning("Invalid `server` argument. Using default.", call. = FALSE)
-    }
-  }
-  base_url <- base_url %||% api$.internal$selected_server$url
+  base_url <- defaults$default_server %||% api$.internal$selected_server$url
 
   # --- Handle Source Note ---
   source_header <- ""
@@ -132,7 +97,6 @@ oa3_generate_client <- function(
       )
     }
     doc_lines <- c(doc_lines, "#'")
-
     params <- op$parameters %||% list()
     if (length(params) > 0) {
       param_docs <- lapply(params, function(p) {
@@ -150,15 +114,12 @@ oa3_generate_client <- function(
       })
       doc_lines <- c(doc_lines, unlist(param_docs))
     }
-
-    # Add control arg documentation
     for (arg_name in names(control_arg_docs)) {
       doc_lines <- c(
         doc_lines,
         paste0("#' @param ", arg_name, " ", control_arg_docs[[arg_name]])
       )
     }
-
     doc_lines <- c(doc_lines, "#' @export")
 
     # --- 3. Build Function Signature ---
@@ -170,24 +131,21 @@ oa3_generate_client <- function(
 
     control_args_sig <- c(
       if (!is.null(op$requestBody)) ".body = NULL" else NULL,
-      ".return_as = 'list'",
-      ".json_parser = 'RcppSimdJson'",
+      ".return_as = NULL",
+      ".json_parser = NULL",
       ".headers = NULL",
       ".auth = NULL",
       ".throttle_rate = NULL",
-      ".build_only = FALSE",
-      ".server = NULL"
+      ".build_only = NULL",
+      ".server = NULL",
+      ".referer = NULL"
     )
 
     all_fn_args <- paste(c(fn_args, control_args_sig), collapse = ", ")
     signature <- paste0(op_id, " <- function(", all_fn_args, ") {")
 
     # --- 4. Build Function Body ---
-    body_lines <- .build_function_body(
-      op,
-      base_url,
-      default_throttle_rate = throttle_rate
-    )
+    body_lines <- .build_function_body(op, base_url, defaults)
     function_code <- c(doc_lines, signature, body_lines, "}", "")
 
     # --- 5. Write file(s) ---
@@ -218,19 +176,34 @@ oa3_generate_client <- function(
 }
 
 # Helper to generate the complete, self-contained body for a static function
-.build_function_body <- function(
-  op_def,
-  base_url,
-  default_throttle_rate = NULL
-) {
-  default_rate_line <- sprintf(
-    "  default_rate <- %s",
-    dput(default_throttle_rate)
+.build_function_body <- function(op_def, base_url, defaults = list()) {
+  # Set up the defaults that will be baked into the function
+  final_defaults <- list(
+    default_return_as = "list",
+    default_json_parser = "RcppSimdJson",
+    default_headers = NULL,
+    default_auth = NULL,
+    default_throttle_rate = NULL,
+    default_build_only = FALSE,
+    default_server = base_url,
+    default_referer = NULL
   )
+  # Overwrite with any user-provided defaults
+  for (name in names(defaults)) {
+    final_defaults[[name]] <- defaults[[name]]
+  }
+
+  # Create lines of R code that define the defaults inside the function
+  default_lines <- lapply(names(final_defaults), function(name) {
+    sprintf("  %s <- %s", name, dput(final_defaults[[name]]))
+  })
 
   c(
-    sprintf("  base_url <- .server %%||%% \"%s\"", base_url),
-    "  req <- httr2::request(base_url)",
+    unlist(default_lines),
+    "",
+    "  # --- Request building ---",
+    "  server_url <- .server %||% default_server",
+    "  req <- httr2::request(server_url)",
     sprintf("  req <- httr2::req_method(req, method = \"%s\")", op_def$method),
     "",
     "  # Path parameters",
@@ -307,26 +280,36 @@ oa3_generate_client <- function(
       ""
     },
     "",
-    "  # Control arguments",
-    "  if (!is.null(.headers)) req <- httr2::req_headers(req, !!!.headers)",
-    "  if (!is.null(.auth)) req <- httr2::req_auth_bearer_token(req, .auth)",
+    "  # --- Control arguments ---",
+    "  auth <- .auth %||% default_auth",
+    "  if (!is.null(auth)) req <- httr2::req_auth_bearer_token(req, auth)",
+    "",
+    "  headers <- default_headers",
+    "  if (!is.null(.headers)) headers <- c(headers, .headers)",
+    "  if (!is.null(headers)) req <- httr2::req_headers(req, !!!headers)",
+    "",
+    "  referer <- .referer %||% default_referer",
+    "  if (!is.null(referer)) req <- httr2::req_headers(req, Referer = referer)",
     "",
     "  # Throttling",
-    default_rate_line,
-    "  effective_rate <- .throttle_rate %||% default_rate",
-    "  if (!is.null(effective_rate)) {",
-    "    req <- httr2::req_throttle(req, rate = effective_rate)",
+    "  throttle_rate <- .throttle_rate %||% default_throttle_rate",
+    "  if (!is.null(throttle_rate)) {",
+    "    req <- httr2::req_throttle(req, rate = throttle_rate)",
     "  }",
     "",
-    "  if (.build_only) return(req)",
+    "  build_only <- .build_only %||% default_build_only",
+    "  if (isTRUE(build_only)) return(req)",
     "",
     "  resp <- httr2::req_perform(req)",
     "",
-    "  switch(.return_as,",
+    "  # --- Response handling ---",
+    "  return_as <- .return_as %||% default_return_as",
+    "  json_parser <- .json_parser %||% default_json_parser",
+    "  switch(return_as,",
     "    \"raw\" = return(resp),",
     "    \"string\" = return(httr2::resp_body_string(resp)),",
     "    \"list\" = {",
-    "      switch(.json_parser,",
+    "      switch(json_parser,",
     "        \"jsonlite\" = return(httr2::resp_body_json(resp)),",
     "        \"RcppSimdJson\" = {",
     "          if (!requireNamespace(\"RcppSimdJson\", quietly = TRUE)) stop(\"Package 'RcppSimdJson' is required.\", call. = FALSE)",
