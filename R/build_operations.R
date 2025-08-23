@@ -10,13 +10,28 @@
 #' `r .format_docs_for_roxygen()`
 #'
 #' @param api An `oa3_api` object from `oa3_get_api()`.
-#' @param throttle_rate Optional. A number to set as the default rate limit for
-#' all generated functions, passed to `httr2::req_throttle()`. For example,
-#' `15/60` would limit the client to 15 requests per minute. This can be
-#' overridden at runtime using the `.throttle_rate` control argument.
+#' @param default_return_as The default return type for all operations.
+#' @param default_json_parser The default JSON parser for all operations.
+#' @param default_headers Default HTTP headers for all operations.
+#' @param default_auth Default authentication method for all operations.
+#' @param default_throttle_rate The default rate limit for all operations.
+#' @param default_build_only The default build-only behavior for all operations.
+#' @param default_server The default server URL for all operations.
+#' @param default_referer The default Referer header for all operations.
+#'
 #' @return A named list of functions, where each name is the `operationId`.
 #' @export
-oa3_build_operations <- function(api, throttle_rate = NULL) {
+oa3_build_operations <- function(
+  api,
+  default_return_as = "list",
+  default_json_parser = "RcppSimdJson",
+  default_headers = NULL,
+  default_auth = NULL,
+  default_throttle_rate = NULL,
+  default_build_only = FALSE,
+  default_server = NULL,
+  default_referer = NULL
+) {
   if (!inherits(api, "oa3_api")) {
     stop("Input must be an 'oa3_api' object.", call. = FALSE)
   }
@@ -25,7 +40,16 @@ oa3_build_operations <- function(api, throttle_rate = NULL) {
     operations,
     .create_operation_function,
     api = api,
-    default_throttle_rate = throttle_rate # Pass the default rate down
+    defaults = list(
+      return_as = default_return_as,
+      json_parser = default_json_parser,
+      headers = default_headers,
+      auth = default_auth,
+      throttle_rate = default_throttle_rate,
+      build_only = default_build_only,
+      server = default_server,
+      referer = default_referer
+    )
   )
   names(op_functions) <- names(operations)
   class(op_functions) <- "oa3_operations"
@@ -33,11 +57,7 @@ oa3_build_operations <- function(api, throttle_rate = NULL) {
 }
 
 # --- Internal Hybrid Function Generator ---
-.create_operation_function <- function(
-  op_def,
-  api,
-  default_throttle_rate = NULL
-) {
+.create_operation_function <- function(op_def, api, defaults) {
   params <- op_def$parameters %||% list()
   arg_names <- vapply(params, function(p) .sanitize_name(p$name), character(1))
   fn_args <- stats::setNames(rep(list(NULL), length(arg_names)), arg_names)
@@ -49,13 +69,14 @@ oa3_build_operations <- function(api, throttle_rate = NULL) {
   fn_args <- c(
     fn_args,
     list(
-      .return_as = "list",
-      .json_parser = "RcppSimdJson",
+      .return_as = NULL,
+      .json_parser = NULL,
       .headers = NULL,
       .auth = NULL,
-      .throttle_rate = NULL, # Add the runtime override argument
-      .build_only = FALSE,
+      .throttle_rate = NULL,
+      .build_only = NULL,
       .server = NULL,
+      .referer = NULL,
       ... = quote(expr = )
     )
   )
@@ -74,7 +95,7 @@ oa3_build_operations <- function(api, throttle_rate = NULL) {
   fn_env <- new.env(parent = globalenv())
   fn_env$op_def <- op_def
   fn_env$api <- api
-  fn_env$default_throttle_rate <- default_throttle_rate # Store default rate in env
+  fn_env$defaults <- defaults # Store all defaults in the function's closure
   fn_env$.execute_operation <- .execute_operation
   fn_env$.build_request <- .build_request
   fn_env$`%||%` <- `%||%`
@@ -91,39 +112,42 @@ oa3_build_operations <- function(api, throttle_rate = NULL) {
 
 # --- This function contains the actual logic ---
 .execute_operation <- function(op_def, api, all_args) {
-  # The function environment contains the default throttle rate
-  default_rate <- environment()$default_throttle_rate
-  req <- .build_request(op_def, api, all_args, default_rate)
+  defaults <- environment()$defaults
+  req <- .build_request(op_def, api, all_args, defaults)
 
-  if (isTRUE(all_args$.build_only)) {
+  build_only <- all_args$.build_only %||% defaults$build_only
+  if (isTRUE(build_only)) {
     return(req)
   }
 
   resp <- httr2::req_perform(req)
-  parse_as <- all_args$.return_as %||% "list"
-  parser <- all_args$.json_parser %||% "RcppSimdJson"
+
+  return_as <- all_args$.return_as %||% defaults$return_as
+  json_parser <- all_args$.json_parser %||% defaults$json_parser
 
   switch(
-    parse_as,
+    return_as,
     "raw" = return(resp),
     "string" = return(httr2::resp_body_string(resp)),
     "list" = {
       switch(
-        parser,
+        json_parser,
         "RcppSimdJson" = {
           return(RcppSimdJson::fparse(httr2::resp_body_string(resp)))
         },
         "jsonlite" = return(httr2::resp_body_json(resp)),
-        stop("Unknown .json_parser: '", parser, "'.", call. = FALSE)
+        stop("Unknown .json_parser: '", json_parser, "'.", call. = FALSE)
       )
     },
-    stop("Unknown .return_as: '", parse_as, "'.", call. = FALSE)
+    stop("Unknown .return_as: '", return_as, "'.", call. = FALSE)
   )
 }
 
 # --- .build_request ---
-.build_request <- function(op_def, api, args, default_throttle_rate = NULL) {
-  server_url <- args$.server %||% api$.internal$selected_server$url
+.build_request <- function(op_def, api, args, defaults) {
+  server_url <- args$.server %||%
+    defaults$server %||%
+    api$.internal$selected_server$url
   req <- httr2::request(server_url)
   req <- httr2::req_method(req, method = op_def$method)
 
@@ -135,6 +159,7 @@ oa3_build_operations <- function(api, throttle_rate = NULL) {
     if (is.null(arg_val)) {
       next
     }
+
     param_in <- p[["in"]]
     if (is.null(param_in) || !is.character(param_in) || length(param_in) != 1) {
       warning(
@@ -193,9 +218,7 @@ oa3_build_operations <- function(api, throttle_rate = NULL) {
       known_arg_names <- c(formal_param_names, control_arg_names)
       body_args_names <- setdiff(names(args), known_arg_names)
       body_args <- args[body_args_names]
-      if (length(body_args) > 0) {
-        body_content <- body_args
-      }
+      if (length(body_args) > 0) body_content <- body_args
     }
     if (!is.null(body_content)) {
       content_types <- names(op_def$requestBody$content)
@@ -221,22 +244,32 @@ oa3_build_operations <- function(api, throttle_rate = NULL) {
     }
   }
 
-  if (!is.null(args$.auth)) {
-    req <- httr2::req_auth_bearer_token(req, args$.auth)
-  }
-  if (!is.null(args$.headers)) {
-    req <- httr2::req_headers(req, !!!args$.headers)
+  # Apply defaults and overrides for control arguments
+  auth <- args$.auth %||% defaults$auth
+  if (!is.null(auth)) {
+    req <- httr2::req_auth_bearer_token(req, auth)
   }
 
-  # Add the throttling logic here
-  effective_rate <- args$.throttle_rate %||% default_throttle_rate
-  if (!is.null(effective_rate)) {
-    req <- httr2::req_throttle(req, rate = effective_rate)
+  headers <- defaults$headers
+  if (!is.null(args$.headers)) {
+    headers <- c(headers, args$.headers)
+  }
+  if (!is.null(headers)) {
+    req <- httr2::req_headers(req, !!!headers)
+  }
+
+  referer <- args$.referer %||% defaults$referer
+  if (!is.null(referer)) {
+    req <- httr2::req_headers(req, Referer = referer)
+  }
+
+  throttle_rate <- args$.throttle_rate %||% defaults$throttle_rate
+  if (!is.null(throttle_rate)) {
+    req <- httr2::req_throttle(req, rate = throttle_rate)
   }
 
   req
 }
-
 
 .gather_operations <- function(api) {
   ops_list <- list()
