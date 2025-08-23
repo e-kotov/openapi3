@@ -44,12 +44,16 @@ operation defined in the specification.</p>
 <span>  <span class="va">api</span>,</span>
 <span>  default_return_as <span class="op">=</span> <span class="st">"list"</span>,</span>
 <span>  default_json_parser <span class="op">=</span> <span class="st">"RcppSimdJson"</span>,</span>
-<span>  default_headers <span class="op">=</span> <span class="cn">NULL</span>,</span>
+<span>  default_headers <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/list.html" class="external-link">list</a></span><span class="op">(</span>Accept <span class="op">=</span> <span class="st">"*/*"</span><span class="op">)</span>,</span>
 <span>  default_auth <span class="op">=</span> <span class="cn">NULL</span>,</span>
 <span>  default_throttle_rate <span class="op">=</span> <span class="cn">NULL</span>,</span>
 <span>  default_build_only <span class="op">=</span> <span class="cn">FALSE</span>,</span>
 <span>  default_server <span class="op">=</span> <span class="cn">NULL</span>,</span>
-<span>  default_referer <span class="op">=</span> <span class="cn">NULL</span></span>
+<span>  default_referer <span class="op">=</span> <span class="cn">NULL</span>,</span>
+<span>  default_req_options <span class="op">=</span> <span class="cn">NULL</span>,</span>
+<span>  default_json_auto_unbox <span class="op">=</span> <span class="cn">TRUE</span>,</span>
+<span>  default_handle_response <span class="op">=</span> <span class="cn">NULL</span>,</span>
+<span>  path_prefix <span class="op">=</span> <span class="cn">NULL</span></span>
 <span><span class="op">)</span></span></code></pre></div>
     </div>
 
@@ -70,7 +74,7 @@ operation defined in the specification.</p>
 
 
 <dt id="arg-default-headers">default_headers<a class="anchor" aria-label="anchor" href="#arg-default-headers"></a></dt>
-<dd><p>Default HTTP headers for all operations.</p></dd>
+<dd><p>Default HTTP headers for all operations (defaults to <code>list(Accept="*/*")</code>).</p></dd>
 
 
 <dt id="arg-default-auth">default_auth<a class="anchor" aria-label="anchor" href="#arg-default-auth"></a></dt>
@@ -92,6 +96,22 @@ operation defined in the specification.</p>
 <dt id="arg-default-referer">default_referer<a class="anchor" aria-label="anchor" href="#arg-default-referer"></a></dt>
 <dd><p>The default Referer header for all operations.</p></dd>
 
+
+<dt id="arg-default-req-options">default_req_options<a class="anchor" aria-label="anchor" href="#arg-default-req-options"></a></dt>
+<dd><p>Default curl options (list) passed to <code><a href="https://httr2.r-lib.org/reference/req_options.html" class="external-link">httr2::req_options()</a></code>.</p></dd>
+
+
+<dt id="arg-default-json-auto-unbox">default_json_auto_unbox<a class="anchor" aria-label="anchor" href="#arg-default-json-auto-unbox"></a></dt>
+<dd><p>Default value for <code>.json_auto_unbox</code> (logical, default TRUE).</p></dd>
+
+
+<dt id="arg-default-handle-response">default_handle_response<a class="anchor" aria-label="anchor" href="#arg-default-handle-response"></a></dt>
+<dd><p>Default response handler function (or NULL).</p></dd>
+
+
+<dt id="arg-path-prefix">path_prefix<a class="anchor" aria-label="anchor" href="#arg-path-prefix"></a></dt>
+<dd><p>Optional character vector; only operations under paths that start with any of these prefixes are built.</p></dd>
+
 </dl></div>
     <div class="section level2">
     <h2 id="value">Value<a class="anchor" aria-label="anchor" href="#value"></a></h2>
@@ -110,7 +130,7 @@ dot-prefixed arguments that control the request and response.</p>
 <dt><code>.json_parser</code></dt>
 <dd><p>A string specifying which parser to use when .return_as = 'list'. Defaults to 'RcppSimdJson' (faster) or 'jsonlite'. Beware that their output may differ slightly.</p></dd>
 <dt><code>.headers</code></dt>
-<dd><p>A named list of extra HTTP headers to add to the request.</p></dd>
+<dd><p>A named list of extra HTTP headers to add to the request. If no 'Accept' header is provided anywhere, 'Accept: <em>/</em>' will be sent by default.</p></dd>
 <dt><code>.auth</code></dt>
 <dd><p>An authentication token or method (e.g., a bearer token string).</p></dd>
 <dt><code>.throttle_rate</code></dt>
@@ -121,6 +141,12 @@ dot-prefixed arguments that control the request and response.</p>
 <dd><p>A string to override the base URL for this specific request. If provided, it will be used instead of the default server URL.</p></dd>
 <dt><code>.referer</code></dt>
 <dd><p>A string to set the Referer HTTP header.</p></dd>
+<dt><code>.req_options</code></dt>
+<dd><p>A named list of curl options passed to <code><a href="https://httr2.r-lib.org/reference/req_options.html" class="external-link">httr2::req_options()</a></code>. Useful for timeouts, proxies, SSL, etc.</p></dd>
+<dt><code>.handle_response</code></dt>
+<dd><p>A function taking an <code>httr2_response</code> and returning a value. If supplied, it overrides <code>.return_as</code> / <code>.json_parser</code> handling. See helpers like <code><a href="oa3_content_or_stop.html">oa3_content_or_stop()</a></code>.</p></dd>
+<dt><code>.json_auto_unbox</code></dt>
+<dd><p>Logical. If TRUE, JSON bodies are encoded with <code>auto_unbox = TRUE</code> (jsonlite). Defaults to FALSE unless overridden.</p></dd>
 
 </dl></div>
 
