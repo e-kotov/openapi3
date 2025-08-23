@@ -10,25 +10,30 @@
 #' this is the path for the R script file to be created. If `TRUE`, this is the
 #' path to the directory where individual R files will be saved.
 #' @param ... Default values for control arguments to be baked into the generated
-#'   client. For example, `default_throttle_rate = 15/60` will set the default
-#'   rate limit for all functions. See Details section for a full list.
+#' client. For example, `default_throttle_rate = 15/60` will set the default
+#' rate limit for all functions. See Details section for a full list.
 #' @param source_note A string that controls the source comment at the top of
 #' the generated file.
 #' @param split_files A logical. If `FALSE` (the default), all functions are
 #' written to the single file specified by `out_file`. If `TRUE`, each function
 #' is written to its own file within the directory specified by `out_file`.
+#' @param path_prefix Optional character vector; only operations whose paths
+#' start with any of these prefixes are generated.
 #' @details
 #' The `...` argument allows you to set the default behavior for the entire
 #' generated client. The available options are:
 #' \describe{
-#'   \item{`default_return_as`}{Defaults to `"list"`.}
-#'   \item{`default_json_parser`}{Defaults to `"RcppSimdJson"`.}
-#'   \item{`default_headers`}{Defaults to `NULL`.}
-#'   \item{`default_auth`}{Defaults to `NULL`.}
-#'   \item{`default_throttle_rate`}{Defaults to `NULL`.}
-#'   \item{`default_build_only`}{Defaults to `FALSE`.}
-#'   \item{`default_server`}{Defaults to the first server in the spec.}
-#'   \item{`default_referer`}{Defaults to `NULL`.}
+#' \item{`default_return_as`}{Defaults to `"list"`.}
+#' \item{`default_json_parser`}{Defaults to `"RcppSimdJson"`.}
+#' \item{`default_headers`}{Defaults to `list(Accept="*/*")`.}
+#' \item{`default_auth`}{Defaults to `NULL`.}
+#' \item{`default_throttle_rate`}{Defaults to `NULL`.}
+#' \item{`default_build_only`}{Defaults to `FALSE`.}
+#' \item{`default_server`}{Defaults to the first server in the spec.}
+#' \item{`default_referer`}{Defaults to `NULL`.}
+#' \item{`default_req_options`}{Defaults to `NULL` (named list for curl options).}
+#' \item{`default_json_auto_unbox`}{Defaults to `FALSE`.}
+#' \item{`default_handle_response`}{Defaults to `NULL` (function).}
 #' }
 #' @export
 oa3_generate_client <- function(
@@ -36,7 +41,8 @@ oa3_generate_client <- function(
   out_file,
   ...,
   source_note = "auto",
-  split_files = FALSE
+  split_files = FALSE,
+  path_prefix = NULL
 ) {
   defaults <- list(...)
 
@@ -79,7 +85,8 @@ oa3_generate_client <- function(
     ""
   )
   all_generated_code <- if (!split_files) common_header else NULL
-  operations <- .gather_operations(api)
+
+  operations <- .gather_operations(api, path_prefix = path_prefix)
   control_arg_docs <- .get_control_arg_docs()
 
   for (op in operations) {
@@ -97,6 +104,7 @@ oa3_generate_client <- function(
       )
     }
     doc_lines <- c(doc_lines, "#'")
+
     params <- op$parameters %||% list()
     if (length(params) > 0) {
       param_docs <- lapply(params, function(p) {
@@ -114,6 +122,7 @@ oa3_generate_client <- function(
       })
       doc_lines <- c(doc_lines, unlist(param_docs))
     }
+
     for (arg_name in names(control_arg_docs)) {
       doc_lines <- c(
         doc_lines,
@@ -138,7 +147,10 @@ oa3_generate_client <- function(
       ".throttle_rate = NULL",
       ".build_only = NULL",
       ".server = NULL",
-      ".referer = NULL"
+      ".referer = NULL",
+      ".req_options = NULL",
+      ".handle_response = NULL",
+      ".json_auto_unbox = NULL"
     )
 
     all_fn_args <- paste(c(fn_args, control_args_sig), collapse = ", ")
@@ -146,6 +158,7 @@ oa3_generate_client <- function(
 
     # --- 4. Build Function Body ---
     body_lines <- .build_function_body(op, base_url, defaults)
+
     function_code <- c(doc_lines, signature, body_lines, "}", "")
 
     # --- 5. Write file(s) ---
@@ -160,6 +173,7 @@ oa3_generate_client <- function(
   if (!split_files) {
     writeLines(all_generated_code, out_file)
   }
+
   output_type <- if (split_files) "directory" else "file"
   message(paste(
     "API client successfully written to",
@@ -175,27 +189,34 @@ oa3_generate_client <- function(
   paste(prefix, trimws(lines), sep = " ")
 }
 
+# Convert an R object into a one-line expression string
+.deparse_value <- function(x) {
+  paste(deparse(x, width.cutoff = 500), collapse = " ")
+}
+
 # Helper to generate the complete, self-contained body for a static function
 .build_function_body <- function(op_def, base_url, defaults = list()) {
   # Set up the defaults that will be baked into the function
   final_defaults <- list(
     default_return_as = "list",
     default_json_parser = "RcppSimdJson",
-    default_headers = NULL,
+    default_headers = list(Accept = "*/*"),
     default_auth = NULL,
     default_throttle_rate = NULL,
     default_build_only = FALSE,
     default_server = base_url,
-    default_referer = NULL
+    default_referer = NULL,
+    default_req_options = NULL,
+    default_json_auto_unbox = FALSE,
+    default_handle_response = NULL
   )
-  # Overwrite with any user-provided defaults
   for (name in names(defaults)) {
     final_defaults[[name]] <- defaults[[name]]
   }
 
   # Create lines of R code that define the defaults inside the function
   default_lines <- lapply(names(final_defaults), function(name) {
-    sprintf("  %s <- %s", name, dput(final_defaults[[name]]))
+    sprintf("  %s <- %s", name, .deparse_value(final_defaults[[name]]))
   })
 
   c(
@@ -274,7 +295,8 @@ oa3_generate_client <- function(
         "    body_args <- all_args[!names(all_args) %in% known_args]",
         "    if (length(body_args) > 0) body_content <- body_args",
         "  }",
-        "  if (!is.null(body_content)) req <- httr2::req_body_json(req, body_content)"
+        "  json_auto_unbox <- isTRUE(.json_auto_unbox %||% default_json_auto_unbox)",
+        "  if (!is.null(body_content)) req <- httr2::req_body_json(req, body_content, auto_unbox = json_auto_unbox)"
       )
     } else {
       ""
@@ -287,6 +309,7 @@ oa3_generate_client <- function(
     "  headers <- default_headers",
     "  if (!is.null(.headers)) headers <- c(headers, .headers)",
     "  if (!is.null(headers)) req <- httr2::req_headers(req, !!!headers)",
+    "  if (is.null(headers) || !any(tolower(names(headers)) == 'accept')) req <- httr2::req_headers(req, Accept = '*/*')",
     "",
     "  referer <- .referer %||% default_referer",
     "  if (!is.null(referer)) req <- httr2::req_headers(req, Referer = referer)",
@@ -297,12 +320,22 @@ oa3_generate_client <- function(
     "    req <- httr2::req_throttle(req, rate = throttle_rate)",
     "  }",
     "",
+    "  # req_options (curl)",
+    "  req_opts <- .req_options %||% default_req_options",
+    "  if (!is.null(req_opts)) {",
+    "    if (!is.list(req_opts)) stop('`.req_options` must be a named list.', call. = FALSE)",
+    "    req <- do.call(httr2::req_options, c(list(req), req_opts))",
+    "  }",
+    "",
     "  build_only <- .build_only %||% default_build_only",
     "  if (isTRUE(build_only)) return(req)",
     "",
     "  resp <- httr2::req_perform(req)",
     "",
     "  # --- Response handling ---",
+    "  handler <- .handle_response %||% default_handle_response",
+    "  if (!is.null(handler) && is.function(handler)) return(handler(resp))",
+    "",
     "  return_as <- .return_as %||% default_return_as",
     "  json_parser <- .json_parser %||% default_json_parser",
     "  switch(return_as,",

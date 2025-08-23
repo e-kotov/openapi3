@@ -12,12 +12,16 @@
 #' @param api An `oa3_api` object from `oa3_read_api()`.
 #' @param default_return_as The default return type for all operations.
 #' @param default_json_parser The default JSON parser for all operations.
-#' @param default_headers Default HTTP headers for all operations.
+#' @param default_headers Default HTTP headers for all operations (defaults to `list(Accept="*/*")`).
 #' @param default_auth Default authentication method for all operations.
 #' @param default_throttle_rate The default rate limit for all operations.
 #' @param default_build_only The default build-only behavior for all operations.
 #' @param default_server The default server URL for all operations.
 #' @param default_referer The default Referer header for all operations.
+#' @param default_req_options Default curl options (list) passed to `httr2::req_options()`.
+#' @param default_json_auto_unbox Default value for `.json_auto_unbox` (logical, default FALSE).
+#' @param default_handle_response Default response handler function (or NULL).
+#' @param path_prefix Optional character vector; only operations under paths that start with any of these prefixes are built.
 #'
 #' @return A named list of functions, where each name is the `operationId`.
 #' @export
@@ -25,17 +29,23 @@ oa3_build_operations <- function(
   api,
   default_return_as = "list",
   default_json_parser = "RcppSimdJson",
-  default_headers = NULL,
+  default_headers = list(Accept = "*/*"),
   default_auth = NULL,
   default_throttle_rate = NULL,
   default_build_only = FALSE,
   default_server = NULL,
-  default_referer = NULL
+  default_referer = NULL,
+  default_req_options = NULL,
+  default_json_auto_unbox = FALSE,
+  default_handle_response = NULL,
+  path_prefix = NULL
 ) {
   if (!inherits(api, "oa3_api")) {
     stop("Input must be an 'oa3_api' object.", call. = FALSE)
   }
-  operations <- .gather_operations(api)
+
+  operations <- .gather_operations(api, path_prefix = path_prefix)
+
   op_functions <- lapply(
     operations,
     .create_operation_function,
@@ -48,7 +58,10 @@ oa3_build_operations <- function(
       throttle_rate = default_throttle_rate,
       build_only = default_build_only,
       server = default_server,
-      referer = default_referer
+      referer = default_referer,
+      req_options = default_req_options,
+      json_auto_unbox = default_json_auto_unbox,
+      handle_response = default_handle_response
     )
   )
   names(op_functions) <- names(operations)
@@ -77,6 +90,9 @@ oa3_build_operations <- function(
       .build_only = NULL,
       .server = NULL,
       .referer = NULL,
+      .req_options = NULL,
+      .handle_response = NULL,
+      .json_auto_unbox = NULL,
       ... = quote(expr = )
     )
   )
@@ -92,7 +108,6 @@ oa3_build_operations <- function(
     eval_env <- parent.frame()
     for (nm in names(all_args)) {
       val <- all_args[[nm]]
-      # promises are language/symbol; evaluate them
       if (is.language(val) || is.symbol(val)) {
         all_args[[nm]] <- eval(val, envir = eval_env)
       }
@@ -139,6 +154,12 @@ oa3_build_operations <- function(
 
   resp <- httr2::req_perform(req)
 
+  # Optional response handler overrides everything else
+  handler <- all_args$.handle_response %||% defaults$handle_response
+  if (!is.null(handler) && is.function(handler)) {
+    return(handler(resp))
+  }
+
   return_as <- all_args$.return_as %||% defaults$return_as
   json_parser <- all_args$.json_parser %||% defaults$json_parser
 
@@ -168,6 +189,7 @@ oa3_build_operations <- function(
   req <- httr2::request(server_url)
   req <- httr2::req_method(req, method = op_def$method)
 
+  # Parameters (path/query/header)
   params <- op_def$parameters %||% list()
   path_params <- list()
 
@@ -178,11 +200,6 @@ oa3_build_operations <- function(
     }
 
     param_in <- p[["in"]]
-    if (param_in == "query") {
-      if (!is.null(arg_val) && !is.atomic(arg_val)) {
-        arg_val <- as.character(arg_val)
-      }
-    }
     if (is.null(param_in) || !is.character(param_in) || length(param_in) != 1) {
       warning(
         "Skipping parameter '",
@@ -192,6 +209,13 @@ oa3_build_operations <- function(
       )
       next
     }
+
+    if (param_in == "query") {
+      if (!is.null(arg_val) && !is.atomic(arg_val)) {
+        arg_val <- as.character(arg_val)
+      }
+    }
+
     switch(
       param_in,
       path = {
@@ -221,6 +245,7 @@ oa3_build_operations <- function(
       call. = FALSE
     )
   }
+
   path_expanded <- glue::glue_data(
     path_params,
     path_template,
@@ -228,6 +253,7 @@ oa3_build_operations <- function(
   )
   req <- httr2::req_url_path_append(req, path_expanded)
 
+  # Body
   if (!is.null(op_def$requestBody)) {
     body_content <- args$.body
     if (is.null(body_content)) {
@@ -242,6 +268,7 @@ oa3_build_operations <- function(
       body_args <- args[body_args_names]
       if (length(body_args) > 0) body_content <- body_args
     }
+
     if (!is.null(body_content)) {
       content_types <- names(op_def$requestBody$content)
       if (length(content_types) == 0) {
@@ -253,25 +280,38 @@ oa3_build_operations <- function(
         )
       }
       content_type <- content_types[[1L]]
+
+      json_auto_unbox <- isTRUE(
+        args$.json_auto_unbox %||% defaults$json_auto_unbox
+      )
+
       req <- switch(
         content_type,
-        "application/json" = httr2::req_body_json(req, body_content),
+        "application/json" = httr2::req_body_json(
+          req,
+          body_content,
+          auto_unbox = json_auto_unbox
+        ),
         "application/x-www-form-urlencoded" = httr2::req_body_form(
           req,
           !!!body_content
         ),
-        "multipart/form-data" = httr2::req_body_multipart(req, !!!body_content),
-        httr2::req_body_json(req, body_content)
+        "multipart/form-data" = httr2::req_body_multipart(
+          req,
+          !!!body_content
+        ),
+        httr2::req_body_json(req, body_content, auto_unbox = json_auto_unbox)
       )
     }
   }
 
-  # Apply defaults and overrides for control arguments
+  # Auth
   auth <- args$.auth %||% defaults$auth
   if (!is.null(auth)) {
     req <- httr2::req_auth_bearer_token(req, auth)
   }
 
+  # Headers (+ default Accept fallback)
   headers <- defaults$headers
   if (!is.null(args$.headers)) {
     headers <- c(headers, args$.headers)
@@ -279,30 +319,78 @@ oa3_build_operations <- function(
   if (!is.null(headers)) {
     req <- httr2::req_headers(req, !!!headers)
   }
+  # ensure Accept present
+  if (is.null(headers) || !any(tolower(names(headers)) == "accept")) {
+    req <- httr2::req_headers(req, Accept = "*/*")
+  }
 
+  # Referer
   referer <- args$.referer %||% defaults$referer
   if (!is.null(referer)) {
     req <- httr2::req_headers(req, Referer = referer)
   }
 
+  # Throttling
   throttle_rate <- args$.throttle_rate %||% defaults$throttle_rate
   if (!is.null(throttle_rate)) {
     req <- httr2::req_throttle(req, rate = throttle_rate)
   }
 
+  # req_options (curl)
+  req_opts <- args$.req_options %||% defaults$req_options
+  if (!is.null(req_opts)) {
+    if (!is.list(req_opts)) {
+      stop("`.req_options` must be a named list.", call. = FALSE)
+    }
+    req <- do.call(httr2::req_options, c(list(req), req_opts))
+  }
+
   req
 }
 
-
-.gather_operations <- function(api) {
+# --- helpers used by builder/generator ---
+.gather_operations <- function(api, path_prefix = NULL) {
   ops_list <- list()
+
+  .deref <- function(ref) {
+    if (!is.character(ref) || !length(ref) || !startsWith(ref, "#/")) {
+      return(NULL)
+    }
+    parts <- strsplit(sub("^#/", "", ref), "/", fixed = TRUE)[[1]]
+    obj <- api
+    for (p in parts) {
+      obj <- obj[[p]]
+    }
+    obj
+  }
+
+  .resolve_param <- function(p) {
+    if (!is.null(p$`$ref`)) {
+      return(.deref(p$`$ref`) %||% p)
+    }
+    p
+  }
+
+  # Path filtering predicate
+  .keep_path <- function(pth) {
+    if (is.null(path_prefix) || length(path_prefix) == 0) {
+      return(TRUE)
+    }
+    any(startsWith(pth, path_prefix))
+  }
+
   for (path_name in names(api$paths)) {
+    if (!.keep_path(path_name)) {
+      next
+    }
+
     path_item <- api$paths[[path_name]]
     path_params_raw <- path_item$parameters %||% list()
     path_params <- Filter(
       function(p) !is.null(p$name) && !is.null(p$`in`),
-      path_params_raw
+      lapply(path_params_raw, .resolve_param)
     )
+
     for (method in c(
       "get",
       "put",
@@ -314,16 +402,27 @@ oa3_build_operations <- function(
       "trace"
     )) {
       op <- path_item[[method]]
-      if (is.null(op) || is.null(op$operationId)) {
+      if (is.null(op)) {
         next
       }
+
+      # Fallback operationId if missing
+      if (is.null(op$operationId) || !nzchar(op$operationId)) {
+        fallback <- paste0(
+          toupper(method),
+          "_",
+          gsub("[^A-Za-z0-9]+", "_", gsub("[{}]", "", path_name))
+        )
+        op$operationId <- fallback
+      }
+
       op$method <- toupper(method)
       op$path <- stats::setNames(list(path_item), path_name)
 
       op_params_raw <- op$parameters %||% list()
       op_params <- Filter(
         function(p) !is.null(p$name) && !is.null(p$`in`),
-        op_params_raw
+        lapply(op_params_raw, .resolve_param)
       )
 
       combined_params_list <- c(path_params, op_params)
@@ -336,6 +435,7 @@ oa3_build_operations <- function(
         !duplicated(param_names, fromLast = TRUE)
       ]
       op$parameters <- unique_params
+
       ops_list[[op$operationId]] <- op
     }
   }
