@@ -7,7 +7,7 @@
 oa3_build_schemas(api)
 }
 \arguments{
-\item{api}{An \code{oa3_api} object from \code{oa3_get_api()}.}
+\item{api}{An \code{oa3_api} object from \code{oa3_read_api()}.}
 }
 \value{
 A named list of functions with class \code{oa3_schemas}. Each function
