@@ -168,7 +168,12 @@ oa3_generate_client <- function(
         if (!is.null(allowed) && length(allowed)) {
           lines <- c(
             lines,
-            paste0("#' Allowed values: ", paste(allowed, collapse = ", "), ".")
+            paste0(
+              "#'\n",
+              "#' Allowed values: ",
+              paste(allowed, collapse = ", "),
+              "."
+            )
           )
         }
         lines[!is.na(lines)]
