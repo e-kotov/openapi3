@@ -94,5 +94,4 @@ oa3_generate_client(
   default_throttle_rate = 10
 )
 }
-
 }
