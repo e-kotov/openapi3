@@ -59,8 +59,9 @@ or NULL to omit}
 Writes client code to the specified output location and returns invisible(NULL)
 }
 \description{
-Creates R client functions from an OpenAPI 3.x specification. Each API endpoint becomes a
-separate R function with appropriate documentation, type checking, and parameter handling.
+{
+Creates R client functions from an OpenAPI 3.x specification. Each API endpoint becomes a separate R function with appropriate documentation, type checking, and parameter handling.
+}
 }
 \details{
 The function generates R client code with the following features:

@@ -1,8 +1,8 @@
 #' Generate R Client Functions from OpenAPI 3 Specification
-#' @description
-#' Creates R client functions from an OpenAPI 3.x specification. Each API endpoint becomes a
-#' separate R function with appropriate documentation, type checking, and parameter handling.
 #'
+#' @description{
+#' Creates R client functions from an OpenAPI 3.x specification. Each API endpoint becomes a separate R function with appropriate documentation, type checking, and parameter handling.
+#' }
 #' @param out_file Output file path. If `split_files=TRUE`, this becomes the output directory
 #' @param source_note Source note to include in generated code. Set to "auto" to derive from spec,
 #'        or NULL to omit
