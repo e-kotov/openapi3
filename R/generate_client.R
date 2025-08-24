@@ -39,7 +39,7 @@
 #'   default_throttle_rate = 10
 #' )
 #' }
-#'
+#' @export
 oa3_generate_client <- function(
   spec_path,
   out_file,
@@ -58,7 +58,19 @@ oa3_generate_client <- function(
   default_handle_response = NULL,
   path_prefix = NULL
 ) {
-  defaults <- list(...)
+  defaults <- list(
+    default_return_as = default_return_as,
+    default_json_parser = default_json_parser,
+    default_headers = default_headers,
+    default_auth = default_auth,
+    default_throttle_rate = default_throttle_rate,
+    default_build_only = default_build_only,
+    default_server = default_server,
+    default_referer = default_referer,
+    default_req_options = default_req_options,
+    default_json_auto_unbox = default_json_auto_unbox,
+    default_handle_response = default_handle_response
+  )
 
   # --- 1. Load Spec ---
   api <- oa3_read_api(spec_path)
