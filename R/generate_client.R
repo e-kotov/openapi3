@@ -1,56 +1,67 @@
-#' Pre-generates a static R client from an OpenAPI specification
+#' Generate R Client Functions from OpenAPI 3 Specification
+#' @description
+#' Creates R client functions from an OpenAPI 3.x specification. Each API endpoint becomes a
+#' separate R function with appropriate documentation, type checking, and parameter handling.
 #'
-#' This function reads an OpenAPI specification and writes an R script file
-#' containing fully-documented functions for each API endpoint. This creates a
-#' static, self-contained client with full IDE support for documentation and
-#' autocompletion. Request-body fields are exposed as formal arguments
-#' (required first, optional with `= NULL`), in addition to a raw `.body`.
-#'
-#' @param spec A URL or local file path to an OpenAPI v3 specification.
-#' @param out_file The path for the output. If `split_files` is `FALSE` (default),
-#'   this is the path for the R script file to be created. If `TRUE`, this is the
-#'   path to the directory where individual R files will be saved.
-#' @param ... Default values for control arguments to be baked into the generated
-#'   client. For example, `default_throttle_rate = 15/60` will set the default
-#'   rate limit for all functions. See Details section for a full list.
-#' @param source_note A string that controls the source comment at the top of
-#'   the generated file.
-#' @param split_files A logical. If `FALSE` (the default), all functions are
-#'   written to the single file specified by `out_file`. If `TRUE`, each function
-#'   is written to its own file within the directory specified by `out_file`.
-#' @param path_prefix Optional character vector; only operations whose paths
-#'   start with any of these prefixes are generated.
+#' @param out_file Output file path. If `split_files=TRUE`, this becomes the output directory
+#' @param source_note Source note to include in generated code. Set to "auto" to derive from spec,
+#'        or NULL to omit
+#' @param split_files If TRUE, generate one file per operation instead of a single file
+#' @inheritParams oa3_common_params
 #'
 #' @details
-#' The `...` argument allows you to set the default behavior for the entire
-#' generated client. The available options are:
-#' \describe{
-#' \item{`default_return_as`}{Defaults to `"list"`.}
-#' \item{`default_json_parser`}{Defaults to `"RcppSimdJson"`.}
-#' \item{`default_headers`}{Defaults to `list(Accept="*/*")`.}
-#' \item{`default_auth`}{Defaults to `NULL`.}
-#' \item{`default_throttle_rate`}{Defaults to `NULL`.}
-#' \item{`default_build_only`}{Defaults to `FALSE`.}
-#' \item{`default_server`}{Defaults to the first server in the spec.}
-#' \item{`default_referer`}{Defaults to `NULL`.}
-#' \item{`default_req_options`}{Defaults to `NULL` (named list for curl options).}
-#' \item{`default_json_auto_unbox`}{Defaults to `TRUE`.}
-#' \item{`default_handle_response`}{Defaults to `NULL` (function).}
+#' The function generates R client code with the following features:
+#' * Full roxygen documentation including descriptions and parameter details
+#' * Proper handling of path, query and body parameters
+#' * Support for authentication, custom headers, and other HTTP options
+#' * Flexible response handling with multiple return formats
+#' * Built-in parameter validation
+#'
+#' Control arguments in generated functions include:
+#' * Authentication via `.auth`
+#' * Custom headers via `.headers`
+#' * Response format via `.return_as`
+#' * Request throttling via `.throttle_rate`
+#' * And more
+#'
+#' @return Writes client code to the specified output location and returns invisible(NULL)
+#'
+#' @examples
+#' \dontrun{
+#' # Generate from local spec file
+#' oa3_generate_client("path/to/openapi.json", "api_client.R")
+#'
+#' # Generate from URL with custom defaults
+#' oa3_generate_client(
+#'   "https://api.example.com/openapi.json",
+#'   "api_client.R",
+#'   default_headers = list(Accept = "application/json"),
+#'   default_throttle_rate = 10
+#' )
 #' }
 #'
-#' @export
 oa3_generate_client <- function(
-  spec,
+  spec_path,
   out_file,
-  ...,
   source_note = "auto",
   split_files = FALSE,
+  default_return_as = "list",
+  default_json_parser = "RcppSimdJson",
+  default_headers = list(Accept = "*/*"),
+  default_auth = NULL,
+  default_throttle_rate = NULL,
+  default_build_only = FALSE,
+  default_server = NULL,
+  default_referer = NULL,
+  default_req_options = NULL,
+  default_json_auto_unbox = TRUE,
+  default_handle_response = NULL,
   path_prefix = NULL
 ) {
   defaults <- list(...)
 
   # --- 1. Load Spec ---
-  api <- oa3_read_api(spec)
+  api <- oa3_read_api(spec_path)
 
   # --- Handle Server Selection ---
   base_url <- defaults$default_server %||% api$.internal$selected_server$url
@@ -59,7 +70,7 @@ oa3_generate_client <- function(
   source_header <- ""
   if (!is.null(source_note)) {
     if (is.character(source_note) && length(source_note) == 1) {
-      if (source_note == "auto") {
+      if (identical(source_note, "auto")) {
         is_http <- grepl("^https?://", api$.internal$origin, ignore.case = TRUE)
         source_val <- if (is_http) {
           api$.internal$origin
@@ -79,18 +90,19 @@ oa3_generate_client <- function(
   }
 
   # --- Prepare for file writing ---
-  if (split_files) {
+  if (isTRUE(split_files)) {
     dir.create(out_file, showWarnings = FALSE, recursive = TRUE)
   }
-
   common_header <- c(
     "# Generated by the openapi3 package: do not edit by hand",
     if (nzchar(source_header)) source_header else NULL,
     ""
   )
+  all_generated_code <- if (!isTRUE(split_files)) common_header else NULL
 
-  all_generated_code <- if (!split_files) common_header else NULL
+  # --- Gather operations ---
   operations <- .gather_operations(api, path_prefix = path_prefix)
+
   control_arg_docs <- .get_control_arg_docs()
 
   for (op in operations) {
@@ -108,48 +120,83 @@ oa3_generate_client <- function(
     )
 
     # --- 2. Build Documentation ---
-    summary_text <- op$summary %||% op_id
+    # Enable Markdown so backticks render as code; also unescape any \` coming from spec
+    summary_text <- .spec_md_unescape(op$summary %||% op_id)
     doc_lines <- .roxygen_format_text(summary_text)
+
     if (!is.null(op$description) && nzchar(trimws(op$description))) {
       doc_lines <- c(
         doc_lines,
         "#'",
         "#' @description",
-        .roxygen_format_text(op$description)
+        .roxygen_format_text(.spec_md_unescape(op$description))
       )
     }
     doc_lines <- c(doc_lines, "#'")
 
+    # Parameter docs (+ enum values when present)
     params <- op$parameters %||% list()
     if (length(params) > 0) {
       param_docs <- lapply(params, function(p) {
         p_name <- .sanitize_name(p$name)
-        description <- paste(unlist(p$description), collapse = "\n")
-        param_line <- paste0("#' @param ", p_name)
-        if (nzchar(trimws(description))) {
-          desc_lines <- strsplit(description, "\n")[[1]]
-          param_line <- paste(param_line, trimws(desc_lines[1]))
-          if (length(desc_lines) > 1) {
-            param_line <- c(param_line, paste0("#' ", desc_lines[-1]))
-          }
+        description <- .spec_md_unescape(p$description %||% "")
+        line_head <- paste0("#' @param ", p_name)
+
+        lines <- if (nzchar(trimws(description))) {
+          desc_lines <- strsplit(description, "\n", fixed = TRUE)[[1]]
+          c(
+            paste(line_head, trimws(desc_lines[1])),
+            paste0("#' ", trimws(desc_lines[-1]))
+          )
+        } else {
+          paste(line_head)
         }
-        param_line
+        # Append Allowed values if schema has enum (or array items enum)
+        allowed <- .gen_get_allowed_enum(api, p$schema %||% NULL)
+        if (!is.null(allowed) && length(allowed)) {
+          lines <- c(
+            lines,
+            paste0("#' Allowed values: ", paste(allowed, collapse = ", "), ".")
+          )
+        }
+        lines[!is.na(lines)]
       })
-      doc_lines <- c(doc_lines, unlist(param_docs))
+      doc_lines <- c(doc_lines, unlist(param_docs, use.names = FALSE))
     }
 
-    # Docs for body fields
+    # Docs for body fields (+ enum values when present)
     if (length(body_spec)) {
       for (sp in body_spec) {
         line <- paste0("#' @param ", sp$formal, " <", sp$type, ">")
         if (nzchar(trimws(sp$description))) {
-          line <- paste(line, sp$description)
+          line <- paste(line, .single_line(sp$description))
         }
         doc_lines <- c(doc_lines, line)
+        if (!is.null(sp$enum) && length(sp$enum)) {
+          doc_lines <- c(
+            doc_lines,
+            paste0("#' Allowed values: ", paste(sp$enum, collapse = ", "), ".")
+          )
+        }
       }
     }
 
-    for (arg_name in names(control_arg_docs)) {
+    # Control args docs: include only those present in this function signature
+    present_ctrl <- c(
+      if (!is.null(op$requestBody)) ".body" else NULL,
+      ".return_as",
+      ".json_parser",
+      ".headers",
+      ".auth",
+      ".throttle_rate",
+      ".build_only",
+      ".server",
+      ".referer",
+      ".req_options",
+      ".handle_response",
+      ".json_auto_unbox"
+    )
+    for (arg_name in present_ctrl) {
       doc_lines <- c(
         doc_lines,
         paste0("#' @param ", arg_name, " ", control_arg_docs[[arg_name]])
@@ -164,14 +211,14 @@ oa3_generate_client <- function(
       character(1)
     )
 
-    # IMPORTANT: use = NULL for required body fields too (we'll validate later)
+    # IMPORTANT: we expose request-body fields as formals (required first)
     body_required <- vapply(
-      Filter(function(x) x$required, body_spec),
+      Filter(function(x) isTRUE(x$required), body_spec),
       function(x) paste0(x$formal, " = NULL"),
       ""
     )
     body_optional <- vapply(
-      Filter(function(x) !x$required, body_spec),
+      Filter(function(x) !isTRUE(x$required), body_spec),
       function(x) paste0(x$formal, " = NULL"),
       ""
     )
@@ -202,7 +249,7 @@ oa3_generate_client <- function(
     # map: formal -> original JSON field
     name_map <- if (length(body_spec)) {
       paste0(
-        " body_map <- list(",
+        "  body_map <- list(",
         paste(
           sprintf(
             "%s = \"%s\"",
@@ -214,7 +261,7 @@ oa3_generate_client <- function(
         ")"
       )
     } else {
-      " body_map <- list()"
+      "  body_map <- list()"
     }
 
     # content type to use for requestBody (prefer JSON)
@@ -241,9 +288,9 @@ oa3_generate_client <- function(
     )
 
     body_lines <- .build_function_body(
-      op,
-      base_url,
-      defaults,
+      op_def = op,
+      base_url = base_url,
+      defaults = defaults,
       body_map_line = name_map,
       body_formals = vapply(body_spec, `[[`, "", "formal"),
       content_type_literal = content_type_literal,
@@ -254,7 +301,7 @@ oa3_generate_client <- function(
     function_code <- c(doc_lines, signature, body_lines, "}", "")
 
     # --- 5. Write file(s) ---
-    if (split_files) {
+    if (isTRUE(split_files)) {
       file_path <- file.path(out_file, paste0(op_id, ".R"))
       writeLines(c(common_header, function_code), file_path)
     } else {
@@ -262,20 +309,33 @@ oa3_generate_client <- function(
     }
   }
 
-  if (!split_files) {
+  if (!isTRUE(split_files)) {
     writeLines(all_generated_code, out_file)
   }
 
   message(paste(
     "API client successfully written to",
-    if (split_files) "directory" else "file",
+    if (isTRUE(split_files)) "directory" else "file",
     shQuote(out_file)
   ))
 }
 
+# ------------------------------ Helpers -------------------------------------
+
+# Infix NULL-coalescing operator
+`%||%` <- function(a, b) if (is.null(a)) b else a
+
+# Make a single-line safe string (trim + collapse whitespace)
+.single_line <- function(x) {
+  x <- paste(unlist(x), collapse = " ")
+  gsub("\\s+", " ", trimws(x))
+}
+
 # Helper to format roxygen text blocks
 .roxygen_format_text <- function(text, prefix = "#'") {
-  lines <- strsplit(paste(unlist(text), collapse = "\n"), "\n")[[1]]
+  lines <- strsplit(paste(unlist(text), collapse = "\n"), "\n", fixed = TRUE)[[
+    1
+  ]]
   lines[lines == ""] <- " "
   paste(prefix, trimws(lines), sep = " ")
 }
@@ -284,8 +344,16 @@ oa3_generate_client <- function(
   paste(deparse(x, width.cutoff = 500), collapse = " ")
 }
 
-# ----- Static analogs of the runtime helpers for body props -----------------
+# Normalize Markdown coming from spec: turn \`foo\` into `foo`
+.spec_md_unescape <- function(x) {
+  if (is.null(x)) {
+    return(x)
+  }
+  x <- paste(unlist(x), collapse = "\n")
+  gsub("\\\\`", "`", x, perl = TRUE)
+}
 
+# Prefer a media type for requestBody (JSON if present)
 .gen_pref_media <- function(xs) {
   if (length(xs) == 0) {
     return(NULL)
@@ -293,12 +361,14 @@ oa3_generate_client <- function(
   if ("application/json" %in% xs) "application/json" else xs[[1L]]
 }
 
+# Resolve a schema, following $ref recursively
 .gen_resolve_schema <- function(api, s) {
   if (is.null(s)) {
     return(list())
   }
-  if (!is.null(s$ref`)) {
-    parts <- strsplit(sub("^#/", "", s$ref`), "/", fixed = TRUE)[[1]]
+  ref <- s[["$ref"]]
+  if (!is.null(ref)) {
+    parts <- strsplit(sub("^#/", "", ref), "/", fixed = TRUE)[[1]]
     obj <- api
     for (p in parts) {
       obj <- obj[[p]]
@@ -308,6 +378,22 @@ oa3_generate_client <- function(
   s
 }
 
+# NEW: Get allowed enum values from a schema, following $ref and array items
+.gen_get_allowed_enum <- function(api, schema) {
+  s <- .gen_resolve_schema(api, schema %||% list())
+  if (!is.null(s$enum)) {
+    return(unlist(s$enum, use.names = FALSE))
+  }
+  if (identical(s$type, "array")) {
+    items <- .gen_resolve_schema(api, s$items)
+    if (!is.null(items$enum)) {
+      return(unlist(items$enum, use.names = FALSE))
+    }
+  }
+  NULL
+}
+
+# Collect schema object properties + required (supports allOf)
 .gen_collect_schema_object <- function(api, s) {
   s <- .gen_resolve_schema(api, s)
   props <- list()
@@ -327,15 +413,19 @@ oa3_generate_client <- function(
   list(properties = props, required = req)
 }
 
+# Extract request-body fields (formal args) from schema; avoid collisions with param names
+# (augmented to carry enum values for docs)
 .gen_extract_body_props <- function(api, op, existing_arg_names = character()) {
   rb <- op$requestBody
   if (is.null(rb) || is.null(rb$content) || !length(rb$content)) {
     return(list())
   }
+
   ct <- .gen_pref_media(names(rb$content))
   if (is.null(ct)) {
     return(list())
   }
+
   sch <- rb$content[[ct]]$schema %||% NULL
   if (is.null(sch)) {
     return(list())
@@ -352,7 +442,9 @@ oa3_generate_client <- function(
   for (orig in names(props)) {
     p <- .gen_resolve_schema(api, props[[orig]])
     typ <- p$type %||% "any"
-    desc <- paste(unlist(p$description %||% ""), collapse = "\n")
+    desc <- .spec_md_unescape(p$description %||% "")
+    allowed <- .gen_get_allowed_enum(api, p)
+
     fm <- .sanitize_name(orig)
     base <- fm
     k <- 1L
@@ -366,18 +458,19 @@ oa3_generate_client <- function(
       formal = fm,
       required = isTRUE(orig %in% obj$required),
       type = typ,
-      description = desc
+      description = desc,
+      enum = allowed
     )
   }
   out
 }
 
-# Helper to generate the function body for static client
+# Build function body for each operation
 .build_function_body <- function(
   op_def,
   base_url,
   defaults = list(),
-  body_map_line = " body_map <- list()",
+  body_map_line = "  body_map <- list()",
   body_formals = character(),
   content_type_literal = NULL,
   array_fields = character(),
@@ -399,12 +492,11 @@ oa3_generate_client <- function(
   for (name in names(defaults)) {
     final_defaults[[name]] <- defaults[[name]]
   }
-
   default_lines <- lapply(names(final_defaults), function(name) {
-    sprintf(" %s <- %s", name, .deparse_value(final_defaults[[name]]))
+    sprintf("  %s <- %s", name, .deparse_value(final_defaults[[name]]))
   })
 
-  # Build static vectors for control and param names
+  # Build static literals for control and param names
   known_ctrl <- paste0(
     "'",
     paste(names(.get_control_arg_docs()), collapse = "', '"),
@@ -425,14 +517,14 @@ oa3_generate_client <- function(
 
   # Content type literal (string) for this operation (if any)
   ct_line <- if (!is.null(content_type_literal)) {
-    sprintf(' content_type <- "%s"', content_type_literal)
+    sprintf('  content_type <- "%s"', content_type_literal)
   } else {
-    ' content_type <- NULL'
+    '  content_type <- NULL'
   }
 
   # Array-typed fields and required fields literals
   arr_line <- sprintf(
-    " array_fields <- c(%s)",
+    "  array_fields <- c(%s)",
     if (length(array_fields)) {
       paste0('"', paste(array_fields, collapse = '", "'), '"')
     } else {
@@ -440,7 +532,7 @@ oa3_generate_client <- function(
     }
   )
   req_line <- sprintf(
-    " required_fields <- c(%s)",
+    "  required_fields <- c(%s)",
     if (length(required_fields)) {
       paste0('"', paste(required_fields, collapse = '", "'), '"')
     } else {
@@ -448,53 +540,69 @@ oa3_generate_client <- function(
     }
   )
 
+  # Path template string
+  path_template <- op_def$path
+
+  # Code
   c(
     unlist(default_lines),
     "",
-    " # --- Request building ---",
-    " server_url <- .server %||% default_server",
-    " req <- httr2::request(server_url)",
-    sprintf(" req <- httr2::req_method(req, method = \"%s\")", op_def$method),
+    "  # --- Request building ---",
+    "  server_url <- .server %||% default_server",
+    "  req <- httr2::request(server_url)",
+    sprintf(
+      "  req <- httr2::req_method(req, method = \"%s\")",
+      toupper(op_def$method)
+    ),
     "",
-    " # Path parameters",
+    "  # Path parameters",
     vapply(
-      Filter(function(p) pin` == "path", op_def$parameters %||% list()),
+      Filter(
+        function(p) identical(p[['in']], "path"),
+        op_def$parameters %||% list()
+      ),
       function(p) {
         p_name <- .sanitize_name(p$name)
         sprintf(
-          " if (is.null(%s)) stop(\"Path parameter '%s' is required.\", call. = FALSE)",
+          "  if (is.null(%s)) stop(\"Path parameter '%s' is required.\", call. = FALSE)",
           p_name,
           p_name
         )
       },
       character(1)
     ),
-    " path_params <- list()",
+    "  path_params <- list()",
     vapply(
-      Filter(function(p) pin` == "path", op_def$parameters %||% list()),
+      Filter(
+        function(p) identical(p[['in']], "path"),
+        op_def$parameters %||% list()
+      ),
       function(p) {
         p_name <- .sanitize_name(p$name)
-        sprintf(" path_params%s` <- %s", p$name, p_name)
+        # Use the original param name as the key in the template, but value from the sanitized arg
+        sprintf("  path_params[['%s']] <- %s", p$name, p_name)
       },
       character(1)
     ),
-    sprintf(" path_template <- \"%s\"", names(op_def$path)),
-    # URL-encode path vars (static local transformer)
-    " .glue_urlenc <- function(text, envir) {",
-    "   val <- eval(parse(text = text), envir = envir)",
-    "   curl::curl_escape(as.character(val))",
-    " }",
-    " path_expanded <- as.character(glue::glue_data(path_params, path_template, .transformer = .glue_urlenc))",
-    " req <- httr2::req_url_path_append(req, path_expanded)",
+    sprintf("  path_template <- \"%s\"", path_template),
+    "  if (length(path_params)) {",
+    "    # URL-encode each path value",
+    "    for (nm in names(path_params)) path_params[[nm]] <- curl::curl_escape(as.character(path_params[[nm]]))",
+    "  }",
+    "  path_expanded <- as.character(glue::glue_data(path_params, path_template))",
+    "  req <- httr2::req_url_path_append(req, path_expanded)",
     "",
-    " # Query parameters",
-    " query_params <- list()",
+    "  # Query parameters",
+    "  query_params <- list()",
     vapply(
-      Filter(function(p) pin` == "query", op_def$parameters %||% list()),
+      Filter(
+        function(p) identical(p[['in']], "query"),
+        op_def$parameters %||% list()
+      ),
       function(p) {
         p_name <- .sanitize_name(p$name)
         sprintf(
-          " if (!is.null(%s)) query_params%s` <- %s",
+          "  if (!is.null(%s)) query_params[['%s']] <- %s",
           p_name,
           p$name,
           p_name
@@ -502,124 +610,252 @@ oa3_generate_client <- function(
       },
       character(1)
     ),
-    " if (length(query_params) > 0) req <- httr2::req_url_query(req, !!!query_params)",
+    "  if (length(query_params) > 0) {",
+    "    req <- do.call(httr2::req_url_query, c(list(req), query_params))",
+    "  }",
     "",
     if (!is.null(op_def$requestBody)) {
       c(
-        " # Request body",
-        " body_content <- .body",
-        " # Map of formal argument names to original JSON field names",
+        "  # Request body",
+        "  body_content <- .body",
+        "  # Map of formal argument names to original JSON field names",
         body_map_line,
-        " if (is.null(body_content)) {",
-        "   all_args <- as.list(environment())",
+        "  if (is.null(body_content)) {",
+        "    all_args <- as.list(environment())",
         sprintf(
-          "   known_args <- c(%s, %s, names(body_map))",
+          "    known_args <- c(%s, %s, names(body_map))",
           known_params,
           known_ctrl
         ),
-        "   collected <- list()",
-        "   if (length(body_map)) {",
-        "     for (nm in names(body_map)) {",
-        "       val <- all_args[[nm]]",
-        "       if (!is.null(val)) collected[[ body_map[[nm]] ]] <- val",
-        "     }",
-        "   }",
-        "   extra_names <- setdiff(names(all_args), known_args)",
-        "   # never include '...' as a body field",
-        "   extra_names <- setdiff(extra_names, '...')",
-        "   if (length(extra_names)) {",
-        "     extras <- all_args[extra_names]",
-        "     collected <- c(collected, extras)",
-        "   }",
-        "   if (length(collected)) {",
-        "     # pre-validate required body fields (by JSON key)",
+        "    collected <- list()",
+        "    if (length(body_map)) {",
+        "      for (nm in names(body_map)) {",
+        "        val <- all_args[[nm]]",
+        "        if (!is.null(val)) collected[[ body_map[[nm]] ]] <- val",
+        "      }",
+        "    }",
+        "    extra_names <- setdiff(names(all_args), known_args)",
+        "    # never include '...' as a body field",
+        "    extra_names <- setdiff(extra_names, '...')",
+        "    if (length(extra_names)) {",
+        "      extras <- all_args[extra_names]",
+        "      collected <- c(collected, extras)",
+        "    }",
+        "    if (length(collected)) {",
+        "      # pre-validate required body fields (by JSON key)",
         req_line,
-        "     if (length(required_fields)) {",
-        "       missing <- setdiff(required_fields, names(collected))",
-        "       if (length(missing)) {",
-        "         stop(sprintf(\"Missing required request body field(s): %s\", paste(missing, collapse = \", \")), call. = FALSE)",
-        "       }",
-        "     }",
-        "     body_content <- collected",
-        "   }",
-        " }",
+        "      if (length(required_fields)) {",
+        "        missing <- setdiff(required_fields, names(collected))",
+        "        if (length(missing)) {",
+        "          stop(sprintf(\"Missing required request body field(s): %s\", paste(missing, collapse = \", \")), call. = FALSE)",
+        "        }",
+        "      }",
+        "      body_content <- collected",
+        "    }",
+        "  }",
         ct_line,
-        " json_auto_unbox <- isTRUE(.json_auto_unbox %||% default_json_auto_unbox)",
+        "  json_auto_unbox <- isTRUE(.json_auto_unbox %||% default_json_auto_unbox)",
         # array preservation when auto-unboxing
         arr_line,
-        " if (!is.null(body_content) && json_auto_unbox && length(array_fields)) {",
-        "   for (key in array_fields) {",
-        "     if (!is.null(body_content[[key]]) && !is.list(body_content[[key]])) {",
-        "       body_content[[key]] <- as.list(unname(body_content[[key]]))",
-        "     }",
-        "   }",
-        " }",
-        " if (!is.null(body_content)) {",
-        "   if (is.null(content_type) || identical(content_type, 'application/json')) {",
-        "     req <- httr2::req_body_json(req, body_content, auto_unbox = json_auto_unbox)",
-        "   } else if (identical(content_type, 'application/x-www-form-urlencoded')) {",
-        "     req <- httr2::req_body_form(req, !!!body_content)",
-        "   } else if (identical(content_type, 'multipart/form-data')) {",
-        "     req <- httr2::req_body_multipart(req, !!!body_content)",
-        "   } else {",
-        "     # default to JSON if unknown",
-        "     req <- httr2::req_body_json(req, body_content, auto_unbox = json_auto_unbox)",
-        "   }",
-        " }"
+        "  if (!is.null(body_content) && json_auto_unbox && length(array_fields)) {",
+        "    for (key in array_fields) {",
+        "      if (!is.null(body_content[[key]]) && !is.list(body_content[[key]])) {",
+        "        body_content[[key]] <- as.list(unname(body_content[[key]]))",
+        "      }",
+        "    }",
+        "  }",
+        "  if (!is.null(body_content)) {",
+        "    if (is.null(content_type) || identical(content_type, 'application/json')) {",
+        "      req <- httr2::req_body_json(req, body_content, auto_unbox = json_auto_unbox)",
+        "    } else if (identical(content_type, 'application/x-www-form-urlencoded')) {",
+        "      req <- do.call(httr2::req_body_form, c(list(req), body_content))",
+        "    } else if (identical(content_type, 'multipart/form-data')) {",
+        "      req <- do.call(httr2::req_body_multipart, c(list(req), body_content))",
+        "    } else {",
+        "      # default to JSON if unknown",
+        "      req <- httr2::req_body_json(req, body_content, auto_unbox = json_auto_unbox)",
+        "    }",
+        "  }"
       )
     } else {
       ""
     },
     "",
-    " # --- Control arguments ---",
-    " auth <- .auth %||% default_auth",
-    " if (!is.null(auth)) req <- httr2::req_auth_bearer_token(req, auth)",
+    "  # --- Control arguments ---",
+    "  auth <- .auth %||% default_auth",
+    "  if (!is.null(auth)) {",
+    "    if (is.character(auth)) {",
+    "      req <- httr2::req_auth_bearer_token(req, auth)",
+    "    } else if (is.function(auth)) {",
+    "      req <- auth(req)",
+    "    } else {",
+    "      stop('`.auth` must be a token string or a function(req) that returns a request.', call. = FALSE)",
+    "    }",
+    "  }",
     "",
-    " headers <- default_headers",
-    " if (!is.null(.headers)) headers <- c(headers, .headers)",
-    " if (!is.null(headers)) req <- httr2::req_headers(req, !!!headers)",
-    " if (is.null(headers) || !any(tolower(names(headers)) == 'accept')) req <- httr2::req_headers(req, Accept = '*/*')",
+    "  headers <- default_headers",
+    "  if (!is.null(.headers)) headers <- c(headers, .headers)",
+    "  if (!is.null(headers)) req <- do.call(httr2::req_headers, c(list(req), headers))",
+    "  # Ensure Accept exists",
+    "  if (is.null(headers) || !any(tolower(names(headers)) == 'accept')) req <- httr2::req_headers(req, Accept = '*/*')",
     "",
-    " referer <- .referer %||% default_referer",
-    " if (!is.null(referer)) req <- httr2::req_headers(req, Referer = referer)",
+    "  referer <- .referer %||% default_referer",
+    "  if (!is.null(referer)) req <- httr2::req_headers(req, Referer = referer)",
     "",
-    " throttle_rate <- .throttle_rate %||% default_throttle_rate",
-    " if (!is.null(throttle_rate)) req <- httr2::req_throttle(req, rate = throttle_rate)",
+    "  throttle_rate <- .throttle_rate %||% default_throttle_rate",
+    "  if (!is.null(throttle_rate)) req <- httr2::req_throttle(req, rate = throttle_rate)",
     "",
-    " req_opts <- .req_options %||% default_req_options",
-    " if (!is.null(req_opts)) {",
-    "   if (!is.list(req_opts)) stop('`.req_options` must be a named list.', call. = FALSE)",
-    "   req <- do.call(httr2::req_options, c(list(req), req_opts))",
-    " }",
+    "  req_opts <- .req_options %||% default_req_options",
+    "  if (!is.null(req_opts)) {",
+    "    if (!is.list(req_opts)) stop('`.req_options` must be a named list.', call. = FALSE)",
+    "    req <- do.call(httr2::req_options, c(list(req), req_opts))",
+    "  }",
     "",
-    " build_only <- .build_only %||% default_build_only",
-    " if (isTRUE(build_only)) return(req)",
+    "  build_only <- .build_only %||% default_build_only",
+    "  if (isTRUE(build_only)) return(req)",
     "",
-    " resp <- httr2::req_perform(req)",
+    "  resp <- httr2::req_perform(req)",
     "",
-    " handler <- .handle_response %||% default_handle_response",
-    " if (!is.null(handler) && is.function(handler)) return(handler(resp))",
+    "  handler <- .handle_response %||% default_handle_response",
+    "  if (!is.null(handler) && is.function(handler)) return(handler(resp))",
     "",
-    " # Robust response handling",
-    " return_as <- .return_as %||% default_return_as",
-    " return_as <- if (is.null(return_as)) 'list' else as.character(return_as)[1L]",
-    " json_parser <- .json_parser %||% default_json_parser",
-    " json_parser <- if (is.null(json_parser)) 'RcppSimdJson' else as.character(json_parser)[1L]",
-    " switch(return_as,",
-    "   'raw'    = return(resp),",
-    "   'string' = return(httr2::resp_body_string(resp)),",
-    "   'list'   = switch(",
-    "     json_parser,",
-    "     'RcppSimdJson' = {",
-    "       if (!requireNamespace('RcppSimdJson', quietly = TRUE)) {",
-    "         return(httr2::resp_body_json(resp))",
-    "       }",
-    "       RcppSimdJson::fparse(httr2::resp_body_string(resp))",
-    "     },",
-    "     'jsonlite' = httr2::resp_body_json(resp),",
-    "     stop(\"Unknown .json_parser: '\", json_parser, \"'.\", call. = FALSE)",
-    "   ),",
-    "   stop(\"Unknown .return_as: '\", return_as, \"'.\", call. = FALSE)",
-    " )"
+    "  # Robust response handling",
+    "  return_as <- .return_as %||% default_return_as",
+    "  return_as <- if (is.null(return_as)) 'list' else as.character(return_as)[1L]",
+    "  json_parser <- .json_parser %||% default_json_parser",
+    "  json_parser <- if (is.null(json_parser)) 'RcppSimdJson' else as.character(json_parser)[1L]",
+    "  switch(return_as,",
+    "    'raw' = return(resp),",
+    "    'string' = return(httr2::resp_body_string(resp)),",
+    "    'list' = switch(",
+    "      json_parser,",
+    "      'RcppSimdJson' = {",
+    "        if (!requireNamespace('RcppSimdJson', quietly = TRUE)) {",
+    "          return(httr2::resp_body_json(resp))",
+    "        }",
+    "        RcppSimdJson::fparse(httr2::resp_body_string(resp))",
+    "      },",
+    "      'jsonlite' = httr2::resp_body_json(resp),",
+    "      stop(\"Unknown .json_parser: '\", json_parser, \"'.\", call. = FALSE)",
+    "    ),",
+    "    stop(\"Unknown .return_as: '\", return_as, \"'.\", call. = FALSE)",
+    "  )"
   )
+}
+
+# Create a sane operationId if missing
+.suggest_op_id <- function(method, path) {
+  # e.g., get_/users/{id} -> get_users_by_id
+  clean <- gsub("^/+", "", path)
+  clean <- gsub("\\{([^}]+)\\}", "by_\\1", clean)
+  clean <- gsub("[^A-Za-z0-9]+", "_", clean)
+  paste0(tolower(method), "_", trimws(clean, "_"))
+}
+
+# Build a list of operations from the spec (path + method), merging path- and op-level params
+.gather_operations <- function(api, path_prefix = NULL) {
+  paths <- api$paths %||% list()
+  methods <- c(
+    "get",
+    "put",
+    "post",
+    "delete",
+    "options",
+    "head",
+    "patch",
+    "trace"
+  )
+  ops <- list()
+  for (p in names(paths)) {
+    if (!is.null(path_prefix) && length(path_prefix) > 0L) {
+      if (!any(startsWith(p, path_prefix))) next
+    }
+    path_item <- paths[[p]]
+    path_params <- path_item$parameters %||% list()
+    for (m in methods) {
+      od <- path_item[[m]]
+      if (is.null(od)) {
+        next
+      }
+      op_params <- c(path_params, od$parameters %||% list())
+      # Normalize param objects (leave as-is; schemas/refs handled later)
+      op <- list(
+        operationId = od$operationId %||% .suggest_op_id(m, p),
+        summary = od$summary %||% NULL,
+        description = od$description %||% NULL,
+        method = toupper(m),
+        path = p,
+        parameters = op_params,
+        requestBody = od$requestBody %||% NULL
+      )
+      ops[[length(ops) + 1L]] <- op
+    }
+  }
+  ops
+}
+
+# Control argument docs
+.get_control_arg_docs <- function() {
+  c(
+    ".body" = "Optional raw request body list. If supplied, it overrides field-wise arguments.",
+    ".return_as" = "How to return the response. One of 'list' (default), 'string', or 'raw'.",
+    ".json_parser" = "JSON parser when `.return_as = 'list'`. One of 'RcppSimdJson' (default) or 'jsonlite'.",
+    ".headers" = "Named list of additional HTTP headers to include.",
+    ".auth" = "Bearer token string or a function `function(req) req` to apply custom auth.",
+    ".throttle_rate" = "Requests per second (numeric). If set, throttling is applied.",
+    ".build_only" = "If TRUE, return the unperformed request object.",
+    ".server" = "Override the server URL for this call.",
+    ".referer" = "Optional Referer header value.",
+    ".req_options" = "Named list of curl options passed to `httr2::req_options()`.",
+    ".handle_response" = "Optional function `function(resp) ...` to post-process the response.",
+    ".json_auto_unbox" = "If TRUE (default), auto-unbox scalar JSON values for request bodies."
+  )
+}
+
+# Turn any string into a safe R argument name
+.sanitize_name <- function(x) {
+  if (is.null(x) || !nzchar(x)) {
+    return("x")
+  }
+  x <- gsub("[^A-Za-z0-9_]", "_", x)
+  # {id} -> id, also handle leading digits
+  x <- gsub("^\\{(.*)\\}$", "\\1", x)
+  if (grepl("^[0-9]", x)) {
+    x <- paste0("x_", x)
+  }
+  x <- gsub("_+", "_", x)
+  x <- trimws(x, "_")
+  if (!nzchar(x)) {
+    x <- "x"
+  }
+  if (.is_reserved_word(x)) {
+    x <- paste0(x, "_")
+  }
+  x
+}
+
+.is_reserved_word <- function(x) {
+  reserved <- c(
+    "if",
+    "else",
+    "repeat",
+    "while",
+    "function",
+    "for",
+    "in",
+    "next",
+    "break",
+    "TRUE",
+    "FALSE",
+    "NULL",
+    "Inf",
+    "NaN",
+    "NA",
+    "NA_integer_",
+    "NA_real_",
+    "NA_complex_",
+    "NA_character_",
+    "return"
+  )
+  x %in% reserved
 }
