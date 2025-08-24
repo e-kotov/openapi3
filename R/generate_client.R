@@ -7,6 +7,7 @@
 #' @param source_note Source note to include in generated code. Set to "auto" to derive from spec,
 #'        or NULL to omit
 #' @param split_files If TRUE, generate one file per operation instead of a single file
+#' @param fun_prefix An optional character string to prepend to all generated function names.
 #' @inheritParams oa3_common_params
 #'
 #' @details
@@ -31,10 +32,11 @@
 #' # Generate from local spec file
 #' oa3_generate_client("path/to/openapi.json", "api_client.R")
 #'
-#' # Generate from URL with custom defaults
+#' # Generate from URL with custom defaults and a function prefix
 #' oa3_generate_client(
 #'   "https://api.example.com/openapi.json",
 #'   "api_client.R",
+#'   fun_prefix = "my_api",
 #'   default_headers = list(Accept = "application/json"),
 #'   default_throttle_rate = 10
 #' )
@@ -45,6 +47,7 @@ oa3_generate_client <- function(
   out_file,
   source_note = "auto",
   split_files = FALSE,
+  fun_prefix = NULL,
   default_return_as = "list",
   default_json_parser = "RcppSimdJson",
   default_headers = list(Accept = "*/*"),
@@ -118,7 +121,13 @@ oa3_generate_client <- function(
   control_arg_docs <- .get_control_arg_docs()
 
   for (op in operations) {
-    op_id <- .sanitize_name(op$operationId)
+    # --- MODIFIED: Apply function prefix ---
+    base_op_id <- .sanitize_name(op$operationId)
+    op_id <- if (is.character(fun_prefix) && nzchar(fun_prefix)) {
+      paste0(.sanitize_name(fun_prefix), "_", base_op_id)
+    } else {
+      base_op_id
+    }
 
     # ---- Body property spec (for formals and docs) ----
     body_spec <- .gen_extract_body_props(
@@ -493,25 +502,55 @@ oa3_generate_client <- function(
   array_fields = character(),
   required_fields = character()
 ) {
-  final_defaults <- list(
-    default_return_as = "list",
-    default_json_parser = "RcppSimdJson",
-    default_headers = list(Accept = "*/*"),
-    default_auth = NULL,
-    default_throttle_rate = NULL,
-    default_build_only = FALSE,
-    default_server = base_url,
-    default_referer = NULL,
-    default_req_options = NULL,
-    default_json_auto_unbox = TRUE,
-    default_handle_response = NULL
+  # --- MODIFIED: Directly and robustly define defaults inside the function ---
+  # This avoids relying on intermediate lists and makes the logic explicit.
+  default_lines <- c(
+    "  # --- Self-contained Default Arguments ---",
+    sprintf(
+      "  default_return_as <- %s",
+      .deparse_value(defaults$default_return_as %||% "list")
+    ),
+    sprintf(
+      "  default_json_parser <- %s",
+      .deparse_value(defaults$default_json_parser %||% "RcppSimdJson")
+    ),
+    sprintf(
+      "  default_headers <- %s",
+      .deparse_value(defaults$default_headers %||% list(Accept = "*/*"))
+    ),
+    sprintf(
+      "  default_auth <- %s",
+      .deparse_value(defaults$default_auth %||% NULL)
+    ),
+    sprintf(
+      "  default_throttle_rate <- %s",
+      .deparse_value(defaults$default_throttle_rate %||% NULL)
+    ),
+    sprintf(
+      "  default_build_only <- %s",
+      .deparse_value(defaults$default_build_only %||% FALSE)
+    ),
+    sprintf(
+      "  default_server <- %s",
+      .deparse_value(defaults$default_server %||% base_url)
+    ),
+    sprintf(
+      "  default_referer <- %s",
+      .deparse_value(defaults$default_referer %||% NULL)
+    ),
+    sprintf(
+      "  default_req_options <- %s",
+      .deparse_value(defaults$default_req_options %||% NULL)
+    ),
+    sprintf(
+      "  default_json_auto_unbox <- %s",
+      .deparse_value(defaults$default_json_auto_unbox %||% TRUE)
+    ),
+    sprintf(
+      "  default_handle_response <- %s",
+      .deparse_value(defaults$default_handle_response %||% NULL)
+    )
   )
-  for (name in names(defaults)) {
-    final_defaults[[name]] <- defaults[[name]]
-  }
-  default_lines <- lapply(names(final_defaults), function(name) {
-    sprintf("  %s <- %s", name, .deparse_value(final_defaults[[name]]))
-  })
 
   # Build static literals for control and param names
   known_ctrl <- paste0(
@@ -562,7 +601,7 @@ oa3_generate_client <- function(
 
   # Code
   c(
-    unlist(default_lines),
+    default_lines,
     "",
     "  # --- Request building ---",
     "  server_url <- .server %||% default_server",
