@@ -94,7 +94,7 @@ oa3_generate_client <- function(
   control_arg_docs <- .get_control_arg_docs()
 
   for (op in operations) {
-    op_id <- op$operationId
+    op_id <- .sanitize_name(op$operationId)
 
     # ---- Body property spec (for formals and docs) ----
     body_spec <- .gen_extract_body_props(
@@ -297,8 +297,8 @@ oa3_generate_client <- function(
   if (is.null(s)) {
     return(list())
   }
-  if (!is.null(s$`$ref`)) {
-    parts <- strsplit(sub("^#/", "", s$`$ref`), "/", fixed = TRUE)[[1]]
+  if (!is.null(s$ref`)) {
+    parts <- strsplit(sub("^#/", "", s$ref`), "/", fixed = TRUE)[[1]]
     obj <- api
     for (p in parts) {
       obj <- obj[[p]]
@@ -458,7 +458,7 @@ oa3_generate_client <- function(
     "",
     " # Path parameters",
     vapply(
-      Filter(function(p) p$`in` == "path", op_def$parameters %||% list()),
+      Filter(function(p) pin` == "path", op_def$parameters %||% list()),
       function(p) {
         p_name <- .sanitize_name(p$name)
         sprintf(
@@ -471,10 +471,10 @@ oa3_generate_client <- function(
     ),
     " path_params <- list()",
     vapply(
-      Filter(function(p) p$`in` == "path", op_def$parameters %||% list()),
+      Filter(function(p) pin` == "path", op_def$parameters %||% list()),
       function(p) {
         p_name <- .sanitize_name(p$name)
-        sprintf(" path_params$`%s` <- %s", p$name, p_name)
+        sprintf(" path_params%s` <- %s", p$name, p_name)
       },
       character(1)
     ),
@@ -490,11 +490,11 @@ oa3_generate_client <- function(
     " # Query parameters",
     " query_params <- list()",
     vapply(
-      Filter(function(p) p$`in` == "query", op_def$parameters %||% list()),
+      Filter(function(p) pin` == "query", op_def$parameters %||% list()),
       function(p) {
         p_name <- .sanitize_name(p$name)
         sprintf(
-          " if (!is.null(%s)) query_params$`%s` <- %s",
+          " if (!is.null(%s)) query_params%s` <- %s",
           p_name,
           p$name,
           p_name
