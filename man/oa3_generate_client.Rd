@@ -2,59 +2,97 @@
 % Please edit documentation in R/generate_client.R
 \name{oa3_generate_client}
 \alias{oa3_generate_client}
-\title{Pre-generates a static R client from an OpenAPI specification}
+\title{Generate R Client Functions from OpenAPI 3 Specification}
 \usage{
 oa3_generate_client(
-  spec,
+  spec_path,
   out_file,
-  ...,
   source_note = "auto",
   split_files = FALSE,
+  default_return_as = "list",
+  default_json_parser = "RcppSimdJson",
+  default_headers = list(Accept = "*/*"),
+  default_auth = NULL,
+  default_throttle_rate = NULL,
+  default_build_only = FALSE,
+  default_server = NULL,
+  default_referer = NULL,
+  default_req_options = NULL,
+  default_json_auto_unbox = TRUE,
+  default_handle_response = NULL,
   path_prefix = NULL
 )
 }
 \arguments{
-\item{spec}{A URL or local file path to an OpenAPI v3 specification.}
+\item{out_file}{Output file path. If \code{split_files=TRUE}, this becomes the output directory}
 
-\item{out_file}{The path for the output. If \code{split_files} is \code{FALSE} (default),
-this is the path for the R script file to be created. If \code{TRUE}, this is the
-path to the directory where individual R files will be saved.}
+\item{source_note}{Source note to include in generated code. Set to "auto" to derive from spec,
+or NULL to omit}
 
-\item{...}{Default values for control arguments to be baked into the generated
-client. For example, \code{default_throttle_rate = 15/60} will set the default
-rate limit for all functions. See Details section for a full list.}
+\item{split_files}{If TRUE, generate one file per operation instead of a single file}
 
-\item{source_note}{A string that controls the source comment at the top of
-the generated file.}
+\item{default_return_as}{The default return type for all operations.}
 
-\item{split_files}{A logical. If \code{FALSE} (the default), all functions are
-written to the single file specified by \code{out_file}. If \code{TRUE}, each function
-is written to its own file within the directory specified by \code{out_file}.}
+\item{default_json_parser}{The default JSON parser for all operations.}
 
-\item{path_prefix}{Optional character vector; only operations whose paths
-start with any of these prefixes are generated.}
+\item{default_headers}{Default HTTP headers for all operations (defaults to \code{list(Accept="*/*")}).}
+
+\item{default_auth}{Default authentication method for all operations.}
+
+\item{default_throttle_rate}{The default rate limit for all operations.}
+
+\item{default_build_only}{The default build-only behavior for all operations.}
+
+\item{default_server}{The default server URL for all operations.}
+
+\item{default_referer}{The default Referer header for all operations.}
+
+\item{default_req_options}{Default curl options (list) passed to \code{httr2::req_options()}.}
+
+\item{default_json_auto_unbox}{Default value for \code{.json_auto_unbox} (logical, default TRUE).}
+
+\item{default_handle_response}{Default response handler function (or NULL).}
+
+\item{path_prefix}{Optional character vector; only operations under paths that start with any of these prefixes are built.}
+}
+\value{
+Writes client code to the specified output location and returns invisible(NULL)
 }
 \description{
-This function reads an OpenAPI specification and writes an R script file
-containing fully-documented functions for each API endpoint. This creates a
-static, self-contained client with full IDE support for documentation and
-autocompletion. Request-body fields are exposed as formal arguments
-(required first, optional with \verb{= NULL}), in addition to a raw \code{.body}.
+Creates R client functions from an OpenAPI 3.x specification. Each API endpoint becomes a
+separate R function with appropriate documentation, type checking, and parameter handling.
 }
 \details{
-The \code{...} argument allows you to set the default behavior for the entire
-generated client. The available options are:
-\describe{
-\item{\code{default_return_as}}{Defaults to \code{"list"}.}
-\item{\code{default_json_parser}}{Defaults to \code{"RcppSimdJson"}.}
-\item{\code{default_headers}}{Defaults to \code{list(Accept="*/*")}.}
-\item{\code{default_auth}}{Defaults to \code{NULL}.}
-\item{\code{default_throttle_rate}}{Defaults to \code{NULL}.}
-\item{\code{default_build_only}}{Defaults to \code{FALSE}.}
-\item{\code{default_server}}{Defaults to the first server in the spec.}
-\item{\code{default_referer}}{Defaults to \code{NULL}.}
-\item{\code{default_req_options}}{Defaults to \code{NULL} (named list for curl options).}
-\item{\code{default_json_auto_unbox}}{Defaults to \code{TRUE}.}
-\item{\code{default_handle_response}}{Defaults to \code{NULL} (function).}
+The function generates R client code with the following features:
+\itemize{
+\item Full roxygen documentation including descriptions and parameter details
+\item Proper handling of path, query and body parameters
+\item Support for authentication, custom headers, and other HTTP options
+\item Flexible response handling with multiple return formats
+\item Built-in parameter validation
 }
+
+Control arguments in generated functions include:
+\itemize{
+\item Authentication via \code{.auth}
+\item Custom headers via \code{.headers}
+\item Response format via \code{.return_as}
+\item Request throttling via \code{.throttle_rate}
+\item And more
+}
+}
+\examples{
+\dontrun{
+# Generate from local spec file
+oa3_generate_client("path/to/openapi.json", "api_client.R")
+
+# Generate from URL with custom defaults
+oa3_generate_client(
+  "https://api.example.com/openapi.json",
+  "api_client.R",
+  default_headers = list(Accept = "application/json"),
+  default_throttle_rate = 10
+)
+}
+
 }
