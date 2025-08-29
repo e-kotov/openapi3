@@ -208,6 +208,7 @@ oa3_build_operations <- function(
     .throttle_rate = NULL,
     .build_only = NULL,
     .server = NULL,
+    .endpoint = NULL,
     .referer = NULL,
     .req_options = NULL,
     .handle_response = NULL,
@@ -379,7 +380,7 @@ oa3_build_operations <- function(
   }
 
   # Path expansion
-  path_template <- names(op_def$path)
+  path_template <- args$.endpoint %||% names(op_def$path)
   if (length(path_template) != 1 || !is.character(path_template)) {
     stop(
       "Internal error: invalid path template for '",
