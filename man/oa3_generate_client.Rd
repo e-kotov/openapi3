@@ -9,6 +9,7 @@ oa3_generate_client(
   out_file,
   source_note = "auto",
   split_files = FALSE,
+  fun_prefix = NULL,
   default_return_as = "list",
   default_json_parser = "RcppSimdJson",
   default_headers = list(Accept = "*/*"),
@@ -30,6 +31,8 @@ oa3_generate_client(
 or NULL to omit}
 
 \item{split_files}{If TRUE, generate one file per operation instead of a single file}
+
+\item{fun_prefix}{An optional character string to prepend to all generated function names.}
 
 \item{default_return_as}{The default return type for all operations.}
 
@@ -87,10 +90,11 @@ Control arguments in generated functions include:
 # Generate from local spec file
 oa3_generate_client("path/to/openapi.json", "api_client.R")
 
-# Generate from URL with custom defaults
+# Generate from URL with custom defaults and a function prefix
 oa3_generate_client(
   "https://api.example.com/openapi.json",
   "api_client.R",
+  fun_prefix = "my_api",
   default_headers = list(Accept = "application/json"),
   default_throttle_rate = 10
 )
