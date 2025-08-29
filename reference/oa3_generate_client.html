@@ -42,6 +42,7 @@
 <span>  <span class="va">out_file</span>,</span>
 <span>  source_note <span class="op">=</span> <span class="st">"auto"</span>,</span>
 <span>  split_files <span class="op">=</span> <span class="cn">FALSE</span>,</span>
+<span>  fun_prefix <span class="op">=</span> <span class="cn">NULL</span>,</span>
 <span>  default_return_as <span class="op">=</span> <span class="st">"list"</span>,</span>
 <span>  default_json_parser <span class="op">=</span> <span class="st">"RcppSimdJson"</span>,</span>
 <span>  default_headers <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/list.html" class="external-link">list</a></span><span class="op">(</span>Accept <span class="op">=</span> <span class="st">"*/*"</span><span class="op">)</span>,</span>
@@ -72,6 +73,10 @@ or NULL to omit</p></dd>
 
 <dt id="arg-split-files">split_files<a class="anchor" aria-label="anchor" href="#arg-split-files"></a></dt>
 <dd><p>If TRUE, generate one file per operation instead of a single file</p></dd>
+
+
+<dt id="arg-fun-prefix">fun_prefix<a class="anchor" aria-label="anchor" href="#arg-fun-prefix"></a></dt>
+<dd><p>An optional character string to prepend to all generated function names.</p></dd>
 
 
 <dt id="arg-default-return-as">default_return_as<a class="anchor" aria-label="anchor" href="#arg-default-return-as"></a></dt>
@@ -146,10 +151,11 @@ or NULL to omit</p></dd>
 <span class="r-in"><span><span class="co"># Generate from local spec file</span></span></span>
 <span class="r-in"><span><span class="fu">oa3_generate_client</span><span class="op">(</span><span class="st">"path/to/openapi.json"</span>, <span class="st">"api_client.R"</span><span class="op">)</span></span></span>
 <span class="r-in"><span></span></span>
-<span class="r-in"><span><span class="co"># Generate from URL with custom defaults</span></span></span>
+<span class="r-in"><span><span class="co"># Generate from URL with custom defaults and a function prefix</span></span></span>
 <span class="r-in"><span><span class="fu">oa3_generate_client</span><span class="op">(</span></span></span>
 <span class="r-in"><span>  <span class="st">"https://api.example.com/openapi.json"</span>,</span></span>
 <span class="r-in"><span>  <span class="st">"api_client.R"</span>,</span></span>
+<span class="r-in"><span>  fun_prefix <span class="op">=</span> <span class="st">"my_api"</span>,</span></span>
 <span class="r-in"><span>  default_headers <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/list.html" class="external-link">list</a></span><span class="op">(</span>Accept <span class="op">=</span> <span class="st">"application/json"</span><span class="op">)</span>,</span></span>
 <span class="r-in"><span>  default_throttle_rate <span class="op">=</span> <span class="fl">10</span></span></span>
 <span class="r-in"><span><span class="op">)</span></span></span>
