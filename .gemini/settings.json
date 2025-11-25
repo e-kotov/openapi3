@@ -1,0 +1,16 @@
+{
+  "contextFileName": ["GEMINI.md", "AGENTS.md"],
+  "fileFiltering": {
+    "respectGitIgnore": false,
+    "enableRecursiveFileSearch": true,
+    "disableFuzzySearch": false
+  },
+  "autoAccept": false,
+  "theme": "GitHub",
+  "vimMode": false,
+  "checkpointing": { "enabled": true },
+  "chatCompression": { "contextPercentageThreshold": 0.6 },
+  "showLineNumbers": true,
+  "usageStatisticsEnabled": false,
+  "telemetry": { "enabled": false }
+}
