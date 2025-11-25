@@ -155,10 +155,23 @@ oa3_set_server <- function(api, server = NULL, override_url = NULL) {
   if (grepl("\\.json$", path, ignore.case = TRUE)) {
     jsonlite::fromJSON(spec_text, simplifyVector = FALSE)
   } else if (grepl("\\.ya?ml$", path, ignore.case = TRUE)) {
+    # Pre-process YAML to prevent "." from being converted to NA
+    # The yaml package tries to convert standalone "." to numeric, which fails
+    spec_lines <- strsplit(spec_text, "\n")[[1]]
+    spec_lines <- gsub(": \\.$", ": \".\"", spec_lines)
+    spec_lines <- gsub("^([ ]+)- \\.$", "\\1- \".\"", spec_lines)
+    spec_text <- paste(spec_lines, collapse = "\n")
     yaml::yaml.load(spec_text)
   } else {
     tryCatch(
-      yaml::yaml.load(spec_text),
+      {
+        # Pre-process for unknown format (assume YAML first)
+        spec_lines <- strsplit(spec_text, "\n")[[1]]
+        spec_lines <- gsub(": \\.$", ": \".\"", spec_lines)
+        spec_lines <- gsub("^([ ]+)- \\.$", "\\1- \".\"", spec_lines)
+        spec_text <- paste(spec_lines, collapse = "\n")
+        yaml::yaml.load(spec_text)
+      },
       error = function(e) jsonlite::fromJSON(spec_text, simplifyVector = FALSE)
     )
   }
@@ -173,12 +186,16 @@ oa3_set_server <- function(api, server = NULL, override_url = NULL) {
     )))
   }
   lapply(servers, function(s) {
-    if (!grepl("^https?://", s$url)) {
-      parsed_spec_url <- httr2::url_parse(spec_path)
-      # set the path on the parsed URL object, then build
-      parsed_spec_url$path <- s$url
-      s$url <- httr2::url_build(parsed_spec_url)
+    # If it's an absolute URL (with any scheme) or a template (starts with {), leave it alone
+    if (grepl("^[a-zA-Z][a-zA-Z0-9+.-]*://", s$url) || startsWith(s$url, "{")) {
+      return(s)
     }
+
+    # Otherwise treat as relative path
+    parsed_spec_url <- httr2::url_parse(spec_path)
+    # set the path on the parsed URL object, then build
+    parsed_spec_url$path <- s$url
+    s$url <- httr2::url_build(parsed_spec_url)
     s
   })
 }

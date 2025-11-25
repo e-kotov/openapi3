@@ -56,3 +56,6 @@ reference
 
 # mac
 .DS_Store
+
+# Allow submodule directory entry
+!inst/extdata/openapi3-examples

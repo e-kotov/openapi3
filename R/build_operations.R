@@ -550,8 +550,25 @@ oa3_build_operations <- function(
   ops_list <- list()
 
   .resolve_param <- function(p) {
+    if (Sys.getenv("DEBUG_OA3") == "1") {
+      message("resolve_param called:")
+      message("  has $ref: ", !is.null(p$`$ref`))
+      message("  has name: ", !is.null(p$name))
+      message("  has in: ", !is.null(p$`in`))
+    }
     if (!is.null(p$`$ref`)) {
-      return(.deref(api, p$`$ref`) %||% p)
+      resolved <- .deref(api, p$`$ref`)
+      if (is.null(resolved)) {
+        warning("Failed to resolve parameter reference: ", p$`$ref`, call. = FALSE)
+        return(p)
+      }
+      # Debug: check if resolved parameter has valid name and in fields
+      if (Sys.getenv("DEBUG_OA3") == "1") {
+        message("Resolved ", p$`$ref`)
+        message("  name: ", resolved$name %||% "NULL", " (length=", length(resolved$name), ")")
+        message("  in: ", resolved$`in` %||% "NULL", " (length=", length(resolved$`in`), ")")
+      }
+      return(resolved)
     }
     p
   }
@@ -564,15 +581,24 @@ oa3_build_operations <- function(
   }
 
   for (path_name in names(api$paths)) {
+    # Skip x- extension fields (they are not actual paths)
+    if (startsWith(path_name, "x-")) {
+      next
+    }
     if (!.keep_path(path_name)) {
       next
     }
     path_item <- api$paths[[path_name]]
 
     path_params_raw <- path_item$parameters %||% list()
+    path_params_resolved <- lapply(path_params_raw, .resolve_param)
     path_params <- Filter(
-      function(p) !is.null(p$name) && !is.null(p$`in`),
-      lapply(path_params_raw, .resolve_param)
+      function(p) {
+        !is.null(p$name) && !is.null(p$`in`) &&
+          length(p$name) > 0 && length(p$`in`) > 0 &&
+          nzchar(p$name) && nzchar(p$`in`)
+      },
+      path_params_resolved
     )
 
     for (method in c(
@@ -601,14 +627,24 @@ oa3_build_operations <- function(
       op$path <- stats::setNames(list(path_item), path_name)
 
       op_params_raw <- op$parameters %||% list()
+      op_params_resolved <- lapply(op_params_raw, .resolve_param)
       op_params <- Filter(
-        function(p) !is.null(p$name) && !is.null(p$`in`),
-        lapply(op_params_raw, .resolve_param)
+        function(p) {
+          !is.null(p$name) && !is.null(p$`in`) &&
+            length(p$name) > 0 && length(p$`in`) > 0 &&
+            nzchar(p$name) && nzchar(p$`in`)
+        },
+        op_params_resolved
       )
 
       combined <- c(path_params, op_params)
-      key <- vapply(combined, function(p) paste(p$name, p$`in`), character(1))
-      op$parameters <- combined[!duplicated(key, fromLast = TRUE)]
+
+      if (length(combined) > 0) {
+        key <- vapply(combined, function(p) paste(p$name, p$`in`), character(1))
+        op$parameters <- combined[!duplicated(key, fromLast = TRUE)]
+      } else {
+        op$parameters <- list()
+      }
 
       ops_list[[op$operationId]] <- op
     }
