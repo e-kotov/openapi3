@@ -41,6 +41,7 @@
 #'   default_throttle_rate = 10
 #' )
 #' }
+#' @param spec_path Path to the OpenAPI specification file (local path or URL).
 #' @export
 oa3_generate_client <- function(
   spec_path,
@@ -807,11 +808,41 @@ oa3_generate_client <- function(
   clean <- gsub("^/+", "", path)
   clean <- gsub("\\{([^}]+)\\}", "by_\\1", clean)
   clean <- gsub("[^A-Za-z0-9]+", "_", clean)
-  paste0(tolower(method), "_", trimws(clean, "_"))
+  paste0(tolower(method), "_", trimws(clean, whitespace = "_"))
+}
+
+# Helper to dereference $ref pointers
+.deref <- function(api, ref) {
+  if (!is.character(ref) || !length(ref) || !startsWith(ref, "#/")) {
+    return(NULL)
+  }
+  parts <- strsplit(sub("^#/", "", ref), "/", fixed = TRUE)[[1]]
+  obj <- api
+  for (p in parts) {
+    obj <- obj[[p]]
+  }
+  obj
 }
 
 # Build a list of operations from the spec (path + method), merging path- and op-level params
 .gather_operations <- function(api, path_prefix = NULL) {
+  # Helper to resolve parameter $ref
+  .resolve_param <- function(p) {
+    if (!is.null(p$`$ref`)) {
+      resolved <- .deref(api, p$`$ref`)
+      if (is.null(resolved)) {
+        warning(
+          "Failed to resolve parameter reference: ",
+          p$`$ref`,
+          call. = FALSE
+        )
+        return(p)
+      }
+      return(resolved)
+    }
+    p
+  }
+
   paths <- api$paths %||% list()
   methods <- c(
     "get",
@@ -825,17 +856,28 @@ oa3_generate_client <- function(
   )
   ops <- list()
   for (p in names(paths)) {
+    # Skip x- extension fields (they are not actual paths)
+    if (startsWith(p, "x-")) {
+      next
+    }
     if (!is.null(path_prefix) && length(path_prefix) > 0L) {
       if (!any(startsWith(p, path_prefix))) next
     }
     path_item <- paths[[p]]
-    path_params <- path_item$parameters %||% list()
+    # Resolve parameter $ref in path-level parameters
+    path_params_raw <- path_item$parameters %||% list()
+    path_params <- lapply(path_params_raw, .resolve_param)
+
     for (m in methods) {
       od <- path_item[[m]]
       if (is.null(od)) {
         next
       }
-      op_params <- c(path_params, od$parameters %||% list())
+      # Resolve parameter $ref in operation-level parameters
+      od_params_raw <- od$parameters %||% list()
+      od_params <- lapply(od_params_raw, .resolve_param)
+
+      op_params <- c(path_params, od_params)
       # Normalize param objects (leave as-is; schemas/refs handled later)
       op <- list(
         operationId = od$operationId %||% .suggest_op_id(m, p),
@@ -846,7 +888,7 @@ oa3_generate_client <- function(
         parameters = op_params,
         requestBody = od$requestBody %||% NULL
       )
-      ops[[length(ops) + 1L]] <- op
+      ops[[op$operationId]] <- op
     }
   }
   ops
@@ -863,7 +905,7 @@ oa3_generate_client <- function(
     ".throttle_rate" = "Requests per second (numeric). If set, throttling is applied.",
     ".build_only" = "If TRUE, return the unperformed request object.",
     ".server" = "Override the server URL for this call.",
-    ".endpoint" = "A string to override the path for this specific request (e.g., '/v2/users/{id}'). If provided, it will be used instead of the default path from the specification.",
+    ".endpoint" = "A string to override the path for this specific request. If provided, it will be used instead of the default path from the specification. For example, use '/v2/users' to override the endpoint path.",
     ".referer" = "Optional Referer header value.",
     ".req_options" = "Named list of curl options passed to `httr2::req_options()`.",
     ".handle_response" = "Optional function `function(resp) ...` to post-process the response.",
@@ -883,7 +925,7 @@ oa3_generate_client <- function(
     x <- paste0("x_", x)
   }
   x <- gsub("_+", "_", x)
-  x <- trimws(x, "_")
+  x <- trimws(x, whitespace = "_")
   if (!nzchar(x)) {
     x <- "x"
   }
