@@ -89,7 +89,7 @@ print.oa3_operation <- function(x, ...) {
         cat(.bold("   Required fields:\n"))
         for (s in body_req) {
           cat(sprintf(
-            "   • %s <%s>  (JSON: %s)\n",
+            "   * %s <%s>  (JSON: %s)\n",
             .bold(s$formal),
             s$type %||% "any",
             s$original
@@ -128,7 +128,7 @@ print.oa3_operation <- function(x, ...) {
         cat(.bold("   Optional fields:\n"))
         for (s in body_opt) {
           cat(sprintf(
-            "   • %s <%s>  (JSON: %s)\n",
+            "   * %s <%s>  (JSON: %s)\n",
             .bold(s$formal),
             s$type %||% "any",
             s$original
@@ -207,6 +207,7 @@ print.oa3_schema_function <- function(x, ...) {
 }
 
 #' Return allowed choices for an enum-aware helper (or NULL)
+#' @param helper The helper object to inspect.
 #' @export
 oa3_choices <- function(helper) attr(helper, "allowed") %||% NULL
 

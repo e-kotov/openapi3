@@ -6,14 +6,28 @@
 test_that("Mermade Compliance: Intelligent iteration through examples", {
   skip_on_cran()
 
-  base_dir <- system.file("extdata", "openapi3-examples", package = "openapi3")
+  # 1. Try to find the full corpus (Local Development/CI)
+  # 'testthat' sets wd to tests/testthat when running
+  local_corpus <- "compliance-corpus"
 
-  if (base_dir == "") {
-    base_dir <- file.path("..", "..", "inst", "extdata", "openapi3-examples")
+  # Fallback for R CMD check (where wd might vary)
+  if (!dir.exists(local_corpus)) {
+    local_corpus <- file.path("tests", "testthat", "compliance-corpus")
   }
 
-  if (!dir.exists(base_dir)) {
-    skip("Mermade examples submodule not found")
+  # 2. Determine base directory
+  if (dir.exists(local_corpus)) {
+    # WE ARE LOCAL: Test everything
+    base_dir <- local_corpus
+    message("Running full compliance suite on local corpus.")
+  } else {
+    # WE ARE INSTALLED/CRAN: Test only the shipped examples
+    base_dir <- system.file("extdata", "examples", package = "openapi3")
+    message("Running limited compliance suite on shipped examples.")
+  }
+
+  if (base_dir == "" || !dir.exists(base_dir)) {
+    skip("No examples found (neither local corpus nor installed package)")
   }
 
   # Discover all potential spec files recursively
@@ -43,26 +57,39 @@ test_that("Mermade Compliance: Intelligent iteration through examples", {
     # ========================================================================
 
     # Skip malicious files (YAML bombs, script injection)
-    if (grepl("/malicious/", file_path, fixed = TRUE)) {
+    # Skip malicious files (YAML bombs, script injection)
+    if (
+      grepl("/malicious/", file_path, fixed = TRUE) ||
+        grepl("_malicious_", file_name, fixed = TRUE)
+    ) {
       stats$skipped <- stats$skipped + 1
       next
     }
 
     # Skip resources directory (non-spec files)
-    if (grepl("/resources/", file_path, fixed = TRUE)) {
+    if (
+      grepl("/resources/", file_path, fixed = TRUE) ||
+        grepl("_resources_", file_name, fixed = TRUE)
+    ) {
       stats$skipped <- stats$skipped + 1
       next
     }
 
     # Skip partial directory (fragments, not standalone specs)
-    if (grepl("/partial/", file_path, fixed = TRUE)) {
+    if (
+      grepl("/partial/", file_path, fixed = TRUE) ||
+        grepl("_partial_", file_name, fixed = TRUE)
+    ) {
       stats$skipped <- stats$skipped + 1
       next
     }
 
     # Determine expected outcome based on path
-    is_pass <- grepl("/pass/", file_path, fixed = TRUE)
-    is_fail <- grepl("/fail/", file_path, fixed = TRUE)
+    # Determine expected outcome based on path or filename (flattened)
+    is_pass <- grepl("/pass/", file_path, fixed = TRUE) ||
+      grepl("_pass_", file_name, fixed = TRUE)
+    is_fail <- grepl("/fail/", file_path, fixed = TRUE) ||
+      grepl("_fail_", file_name, fixed = TRUE)
 
     # ========================================================================
     # STEP 2: Pre-flight Content Checks
@@ -77,17 +104,20 @@ test_that("Mermade Compliance: Intelligent iteration through examples", {
 
     # Read raw file content for pre-flight analysis
     # Suppress warnings from malicious YAML files (integer overflow, etc.)
-    raw_content <- suppressWarnings(tryCatch({
-      if (grepl("\\.json$", file_path, ignore.case = TRUE)) {
-        jsonlite::fromJSON(file_path, simplifyVector = FALSE)
-      } else {
-        yaml::read_yaml(file_path)
+    raw_content <- suppressWarnings(tryCatch(
+      {
+        if (grepl("\\.json$", file_path, ignore.case = TRUE)) {
+          jsonlite::fromJSON(file_path, simplifyVector = FALSE)
+        } else {
+          yaml::read_yaml(file_path)
+        }
+      },
+      error = function(e) {
+        # If we can't even parse the file, it's malformed
+        # For "fail" directory, this is expected; for "pass", it's a problem
+        NULL
       }
-    }, error = function(e) {
-      # If we can't even parse the file, it's malformed
-      # For "fail" directory, this is expected; for "pass", it's a problem
-      NULL
-    }))
+    ))
 
     # Skip if we couldn't parse the raw content
     if (is.null(raw_content)) {
@@ -127,14 +157,13 @@ test_that("Mermade Compliance: Intelligent iteration through examples", {
     # Check 4: Does it have the wrong OpenAPI version?
     # (This is a soft check - we'll still test it, but we know what to expect)
     has_openapi3 <- !is.null(raw_content$openapi) &&
-                    startsWith(as.character(raw_content$openapi), "3.")
+      startsWith(as.character(raw_content$openapi), "3.")
 
     # ========================================================================
     # STEP 3: Execute Test with Appropriate Expectations
     # ========================================================================
 
     test_that(paste("File:", rel_path), {
-
       if (is_pass) {
         # ---- PASS DIRECTORY: Should succeed ----
         stats$pass_tested <<- stats$pass_tested + 1
@@ -146,7 +175,6 @@ test_that("Mermade Compliance: Intelligent iteration through examples", {
         expect_no_error(oa3_build_operations(api))
 
         stats$pass_success <<- stats$pass_success + 1
-
       } else if (is_fail) {
         # ---- FAIL DIRECTORY: Should error or warn ----
         stats$fail_tested <<- stats$fail_tested + 1
@@ -158,15 +186,19 @@ test_that("Mermade Compliance: Intelligent iteration through examples", {
         # 3. Fail during operations build
 
         # The key is: they should NOT crash R
-        result <- tryCatch({
-          api <- oa3_read_api(file_path)
-          ops <- oa3_build_operations(api)
-          "success"
-        }, warning = function(w) {
-          "warning"
-        }, error = function(e) {
-          "error"
-        })
+        result <- tryCatch(
+          {
+            api <- oa3_read_api(file_path)
+            ops <- oa3_build_operations(api)
+            "success"
+          },
+          warning = function(w) {
+            "warning"
+          },
+          error = function(e) {
+            "error"
+          }
+        )
 
         # For fail directory, we actually DON'T want success
         # But if it succeeds, we won't fail the test - just note it
@@ -181,7 +213,6 @@ test_that("Mermade Compliance: Intelligent iteration through examples", {
           succeed(paste("Correctly caught validation issue:", result))
           stats$fail_caught <<- stats$fail_caught + 1
         }
-
       } else {
         # Unknown category - test conservatively
         skip(paste("File not in pass/ or fail/ directory:", rel_path))
@@ -196,10 +227,26 @@ test_that("Mermade Compliance: Intelligent iteration through examples", {
   message("\n=== Mermade Compliance Test Statistics ===")
   message("Total files found: ", stats$total)
   message("Skipped (malicious/partial/swagger2.0/fragments): ", stats$skipped)
-  message("Pass files tested: ", stats$pass_tested, " (success: ", stats$pass_success, ")")
-  message("Fail files tested: ", stats$fail_tested, " (caught: ", stats$fail_caught, ")")
+  message(
+    "Pass files tested: ",
+    stats$pass_tested,
+    " (success: ",
+    stats$pass_success,
+    ")"
+  )
+  message(
+    "Fail files tested: ",
+    stats$fail_tested,
+    " (caught: ",
+    stats$fail_caught,
+    ")"
+  )
   message("==========================================\n")
 
   # Sanity check: we should have tested at least SOME files
-  expect_gt(stats$pass_tested, 0, label = "Should test at least some pass/ files")
+  expect_gt(
+    stats$pass_tested,
+    0,
+    label = "Should test at least some pass/ files"
+  )
 })

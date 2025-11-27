@@ -41,6 +41,7 @@
 #'   default_throttle_rate = 10
 #' )
 #' }
+#' @param spec_path Path to the OpenAPI specification file (local path or URL).
 #' @export
 oa3_generate_client <- function(
   spec_path,
@@ -830,7 +831,11 @@ oa3_generate_client <- function(
     if (!is.null(p$`$ref`)) {
       resolved <- .deref(api, p$`$ref`)
       if (is.null(resolved)) {
-        warning("Failed to resolve parameter reference: ", p$`$ref`, call. = FALSE)
+        warning(
+          "Failed to resolve parameter reference: ",
+          p$`$ref`,
+          call. = FALSE
+        )
         return(p)
       }
       return(resolved)
@@ -900,7 +905,7 @@ oa3_generate_client <- function(
     ".throttle_rate" = "Requests per second (numeric). If set, throttling is applied.",
     ".build_only" = "If TRUE, return the unperformed request object.",
     ".server" = "Override the server URL for this call.",
-    ".endpoint" = "A string to override the path for this specific request (e.g., '/v2/users/{id}'). If provided, it will be used instead of the default path from the specification.",
+    ".endpoint" = "A string to override the path for this specific request. If provided, it will be used instead of the default path from the specification. For example, use '/v2/users' to override the endpoint path.",
     ".referer" = "Optional Referer header value.",
     ".req_options" = "Named list of curl options passed to `httr2::req_options()`.",
     ".handle_response" = "Optional function `function(resp) ...` to post-process the response.",
