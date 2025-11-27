@@ -6,6 +6,9 @@
 \usage{
 oa3_choices(helper)
 }
+\arguments{
+\item{helper}{The helper object to inspect.}
+}
 \description{
 Return allowed choices for an enum-aware helper (or NULL)
 }

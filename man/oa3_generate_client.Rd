@@ -25,6 +25,8 @@ oa3_generate_client(
 )
 }
 \arguments{
+\item{spec_path}{Path to the OpenAPI specification file (local path or URL).}
+
 \item{out_file}{Output file path. If \code{split_files=TRUE}, this becomes the output directory}
 
 \item{source_note}{Source note to include in generated code. Set to "auto" to derive from spec,

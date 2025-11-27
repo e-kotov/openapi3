@@ -10,7 +10,7 @@
     ".throttle_rate" = "A number to pass to `httr2::req_throttle()` to limit the rate of requests. For example, `15/60` means 15 requests per minute. This overrides any default rate set at client generation time.",
     ".build_only" = "A logical. If TRUE, the function will build and return the httr2_request object without performing it. Defaults to FALSE.",
     ".server" = "A string to override the base URL for this specific request. If provided, it will be used instead of the default server URL.",
-    ".endpoint" = "A string to override the path for this specific request (e.g., '/v2/users/{id}'). If provided, it will be used instead of the default path from the specification.",
+    ".endpoint" = "A string to override the path for this specific request. If provided, it will be used instead of the default path from the specification. For example, use '/v2/users' to override the endpoint path.",
     ".referer" = "A string to set the Referer HTTP header.",
     ".req_options" = "A named list of curl options passed to `httr2::req_options()`. Useful for timeouts, proxies, SSL, etc.",
     ".handle_response" = "A function taking an `httr2_response` and returning a value. If supplied, it overrides `.return_as` / `.json_parser` handling. See helpers like `oa3_content_or_stop()`.",
@@ -20,9 +20,9 @@
 .format_docs_for_roxygen <- function() {
   docs <- .get_control_arg_docs()
   items <- sapply(names(docs), function(name) {
-    paste0("\\item{`", name, "`}{", docs[[name]], "}")
+    paste0("\\item{\\code{", name, "}}{", docs[[name]], "}")
   })
-  paste("\\describe{", paste(items, collapse = ""), "}")
+  paste("\\describe{", paste(items, collapse = "\n"), "}")
 } #' Common OA3 client parameters
 #'
 #' Parameters reused across OA3 client builders and generators.
