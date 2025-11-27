@@ -30,6 +30,10 @@ oa3_generate_client(
 
 ## Arguments
 
+- spec_path:
+
+  Path to the OpenAPI specification file (local path or URL).
+
 - out_file:
 
   Output file path. If `split_files=TRUE`, this becomes the output

@@ -128,9 +128,9 @@ special, dot-prefixed arguments that control the request and response.
 
 - `.endpoint`:
 
-  A string to override the path for this specific request (e.g.,
-  '/v2/users/id'). If provided, it will be used instead of the default
-  path from the specification.
+  A string to override the path for this specific request. If provided,
+  it will be used instead of the default path from the specification.
+  For example, use '/v2/users' to override the endpoint path.
 
 - `.referer`:
 

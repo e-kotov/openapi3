@@ -125,28 +125,40 @@ operation defined in the specification.</p>
 dot-prefixed arguments that control the request and response.</p>
 <dl><dt><code>.body</code></dt>
 <dd><p>Optional raw request body list. If supplied, it overrides field-wise arguments.</p></dd>
+
 <dt><code>.return_as</code></dt>
 <dd><p>How to return the response. One of 'list' (default), 'string', or 'raw'.</p></dd>
+
 <dt><code>.json_parser</code></dt>
 <dd><p>JSON parser when <code>.return_as = 'list'</code>. One of 'RcppSimdJson' (default) or 'jsonlite'.</p></dd>
+
 <dt><code>.headers</code></dt>
 <dd><p>Named list of additional HTTP headers to include.</p></dd>
+
 <dt><code>.auth</code></dt>
 <dd><p>Bearer token string or a function <code>function(req) req</code> to apply custom auth.</p></dd>
+
 <dt><code>.throttle_rate</code></dt>
 <dd><p>Requests per second (numeric). If set, throttling is applied.</p></dd>
+
 <dt><code>.build_only</code></dt>
 <dd><p>If TRUE, return the unperformed request object.</p></dd>
+
 <dt><code>.server</code></dt>
 <dd><p>Override the server URL for this call.</p></dd>
+
 <dt><code>.endpoint</code></dt>
-<dd><p>A string to override the path for this specific request (e.g., '/v2/users/id'). If provided, it will be used instead of the default path from the specification.</p></dd>
+<dd><p>A string to override the path for this specific request. If provided, it will be used instead of the default path from the specification. For example, use '/v2/users' to override the endpoint path.</p></dd>
+
 <dt><code>.referer</code></dt>
 <dd><p>Optional Referer header value.</p></dd>
+
 <dt><code>.req_options</code></dt>
 <dd><p>Named list of curl options passed to <code><a href="https://httr2.r-lib.org/reference/req_options.html" class="external-link">httr2::req_options()</a></code>.</p></dd>
+
 <dt><code>.handle_response</code></dt>
 <dd><p>Optional function <code>function(resp) ...</code> to post-process the response.</p></dd>
+
 <dt><code>.json_auto_unbox</code></dt>
 <dd><p>If TRUE (default), auto-unbox scalar JSON values for request bodies.</p></dd>
 

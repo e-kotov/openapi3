@@ -7,3 +7,9 @@ Return allowed choices for an enum-aware helper (or NULL)
 ``` r
 oa3_choices(helper)
 ```
+
+## Arguments
+
+- helper:
+
+  The helper object to inspect.
