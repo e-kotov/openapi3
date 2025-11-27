@@ -14,7 +14,8 @@
     ".referer" = "A string to set the Referer HTTP header.",
     ".req_options" = "A named list of curl options passed to `httr2::req_options()`. Useful for timeouts, proxies, SSL, etc.",
     ".handle_response" = "A function taking an `httr2_response` and returning a value. If supplied, it overrides `.return_as` / `.json_parser` handling. See helpers like `oa3_content_or_stop()`.",
-    ".json_auto_unbox" = "Logical. If TRUE, JSON bodies are encoded with `auto_unbox = TRUE` (jsonlite). Defaults to FALSE unless overridden."
+    ".json_auto_unbox" = "Logical. If TRUE, JSON bodies are encoded with `auto_unbox = TRUE` (jsonlite). Defaults to FALSE unless overridden.",
+    ".paginate" = "A logical, character string, or function to enable pagination. If TRUE (or \"link_header\"), uses Link headers. Other options: \"page_param\", \"cursor_param\", or a custom function. See `oa3_paginate()`."
   )
 } # Helper to format the docs for use in roxygen2 comments.
 .format_docs_for_roxygen <- function() {
