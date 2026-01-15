@@ -9,9 +9,9 @@
 - [x] Task: Implement URL reading support in `oa3_read_api()` (c9b334d)
     - [x] Write Tests
     - [x] Integrate `httr2::request()` and `httr2::req_perform()` for fetching remote URLs
-- [ ] Task: Implement format detection and robust parsing
-    - [ ] Write Tests
-    - [ ] Update `oa3_read_api()` to try parsing as JSON, then YAML, or based on file extension/Content-Type
+- [x] Task: Implement format detection and robust parsing (7dd041e)
+    - [x] Write Tests
+    - [x] Update `oa3_read_api()` to try parsing as JSON, then YAML, or based on file extension/Content-Type
 - [ ] Task: Conductor - User Manual Verification 'Robust Reading & Error Reporting' (Protocol in workflow.md)
 
 ## Phase 2: Internal Reference ($ref) Resolution
