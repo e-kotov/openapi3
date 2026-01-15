@@ -18,13 +18,12 @@ oa3_read_api <- function(spec_path) {
   api <- .parse_spec(spec_text, spec_path)
 
   if (!"openapi" %in% names(api) || !startsWith(api$openapi, "3.")) {
-    warning(
-      "Specification does not appear to be an OpenAPI v3 document.",
-      call. = FALSE
+    cli::cli_warn(
+      "Specification does not appear to be an OpenAPI v3 document."
     )
   }
   if (is.null(api$paths)) {
-    stop("Specification has no 'paths' defined.", call. = FALSE)
+    cli::cli_abort("Specification has no {.field paths} defined.")
   }
 
   api$.internal <- list(
@@ -48,7 +47,7 @@ oa3_read_api <- function(spec_path) {
 #' @export
 oa3_list_servers <- function(api) {
   if (!inherits(api, "oa3_api")) {
-    stop("Input must be an 'oa3_api' object.", call. = FALSE)
+    cli::cli_abort("Input must be an {.cls oa3_api} object.")
   }
   servers <- api$.internal$servers
   urls <- vapply(servers, function(s) s$url, character(1))
@@ -81,12 +80,11 @@ oa3_list_servers <- function(api) {
 #' @export
 oa3_set_server <- function(api, server = NULL, override_url = NULL) {
   if (!inherits(api, "oa3_api")) {
-    stop("Input must be an 'oa3_api' object.", call. = FALSE)
+    cli::cli_abort("Input must be an {.cls oa3_api} object.")
   }
   if (!is.null(server) && !is.null(override_url)) {
-    stop(
-      "Please provide `server` or `override_url`, but not both.",
-      call. = FALSE
+    cli::cli_abort(
+      "Please provide {.arg server} or {.arg override_url}, but not both."
     )
   }
 
@@ -96,9 +94,8 @@ oa3_set_server <- function(api, server = NULL, override_url = NULL) {
         length(override_url) != 1 ||
         !grepl("^https?://", override_url)
     ) {
-      stop(
-        "`override_url` must be a single, valid HTTP/HTTPS URL string.",
-        call. = FALSE
+      cli::cli_abort(
+        "{.arg override_url} must be a single, valid HTTP/HTTPS URL string."
       )
     }
     # Create a server object on the fly for the override
@@ -123,11 +120,11 @@ oa3_set_server <- function(api, server = NULL, override_url = NULL) {
         }
       }
     }
-    stop(
-      "Server '",
-      server,
-      "' not found. See `oa3_list_servers()` for options.",
-      call. = FALSE
+    cli::cli_abort(
+      c(
+        "Server {.val {server}} not found.",
+        "i" = "See {.fn oa3_list_servers} for options."
+      )
     )
   }
 
@@ -147,7 +144,7 @@ oa3_set_server <- function(api, server = NULL, override_url = NULL) {
   } else if (file.exists(path)) {
     readChar(path, file.info(path)$size, useBytes = TRUE)
   } else {
-    stop("Cannot find file: ", path, call. = FALSE)
+    cli::cli_abort("Cannot find file: {.path {path}}")
   }
 }
 
