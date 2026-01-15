@@ -32,6 +32,9 @@ oa3_read_api <- function(spec_path) {
   )
   # Default to the first server
   api$.internal$selected_server <- api$.internal$servers[[1]]
+  
+  # Resolve internal references
+  api <- .resolve_refs(api, api)
 
   class(api) <- "oa3_api"
   api

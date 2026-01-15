@@ -20,10 +20,10 @@
 - [x] Task: Design the `$ref` resolution strategy
     - [x] Write Tests for a minimal resolver
     - [x] Implement a recursive crawler in `utils.R` to identify `$ref` fields
-- [ ] Task: Implement internal reference resolution for components
-    - [ ] Write Tests with nested schemas
-    - [ ] Implement resolution for `#/components/schemas/`
-    - [ ] Implement resolution for `#/components/parameters/`
+- [x] Task: Implement internal reference resolution for components
+    - [x] Write Tests with nested schemas
+    - [x] Implement resolution for `#/components/schemas/`
+    - [x] Implement resolution for `#/components/parameters/`
 - [ ] Task: Conductor - User Manual Verification 'Internal Reference ($ref) Resolution' (Protocol in workflow.md)
 
 ## Phase 3: Validation and Final Integration

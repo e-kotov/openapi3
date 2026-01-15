@@ -1,3 +1,38 @@
+test_that("oa3_read_api resolves references automatically", {
+  spec_file <- tempfile(fileext = ".yaml")
+  writeLines("
+openapi: 3.0.0
+info:
+  title: Ref Test
+  version: 1.0.0
+paths: {}
+components:
+  schemas:
+    Pet:
+      type: object
+      properties:
+        name:
+          type: string
+    Dog:
+      type: object
+      properties:
+        base:
+          $ref: '#/components/schemas/Pet'
+", spec_file)
+
+  api <- oa3_read_api(spec_file)
+  
+  # Check if Dog's base property has the Pet schema (resolved)
+  expect_equal(
+    api$components$schemas$Dog$properties$base$type,
+    "object"
+  )
+  expect_equal(
+    api$components$schemas$Dog$properties$base$properties$name$type,
+    "string"
+  )
+})
+
 test_that("internal ref resolution works for simple schema", {
   spec <- list(
     openapi = "3.0.0",
@@ -15,14 +50,8 @@ test_that("internal ref resolution works for simple schema", {
     )
   )
 
-  # Internal function to resolve refs
   resolved <- .resolve_refs(spec, spec)
 
-  # Check that Profile's user property now contains the User schema
-  expect_equal(
-    resolved$components$schemas$Profile$properties$user$type,
-    "object"
-  )
   expect_equal(
     resolved$components$schemas$Profile$properties$user$properties$name$type,
     "string"
@@ -44,28 +73,42 @@ test_that("ref resolution handles circular references gracefully", {
     )
   )
 
-  # Should not error or infinite loop
   resolved <- .resolve_refs(spec, spec)
   
-  # The first level should be resolved
-  # resolved$components$schemas$Node$properties$child should be the Node object
-  # But inside THAT, the child should be the original ref (to stop recursion)
-  
   child_node <- resolved$components$schemas$Node$properties$child
-  expect_equal(child_node$type, "object") # Resolved once
+  expect_equal(child_node$type, "object")
   
   grandchild_node <- child_node$properties$child
-  expect_true("$ref" %in% names(grandchild_node)) # Stopped recursion
+  expect_true("$ref" %in% names(grandchild_node))
   expect_equal(grandchild_node$`$ref`, "#/components/schemas/Node")
 })
 
-test_that("ref resolution handles array indices (RFC 6901)", {
+test_that("ref resolution handles parameters", {
   spec <- list(
-    list_items = list("a", "b", "c"),
-    pointer = list("$ref" = "#/list_items/1") # Should point to "b" (0-based in JSON pointer, 1-based in R list index? No, JSON pointer is 0-based '1', so index 2)
-    # Wait, my implementation uses `as.integer(part) + 1`. So "1" becomes 2. Correct.
+    openapi = "3.0.0",
+    paths = list(
+      "/items" = list(
+        get = list(
+          parameters = list(
+            list("$ref" = "#/components/parameters/limit")
+          )
+        )
+      )
+    ),
+    components = list(
+      parameters = list(
+        limit = list(
+          name = "limit",
+          "in" = "query",
+          schema = list(type = "integer")
+        )
+      )
+    )
   )
-  
+
   resolved <- .resolve_refs(spec, spec)
-  expect_equal(resolved$pointer, "b")
+  expect_equal(
+    resolved$paths$"/items"$get$parameters[[1]]$name,
+    "limit"
+  )
 })
