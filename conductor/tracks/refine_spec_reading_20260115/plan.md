@@ -6,9 +6,9 @@
 - [x] Task: Research and define error reporting structure (using `cli`) (ecaef5e)
     - [x] Write Tests
     - [x] Implement `cli`-based error wrappers in `utils.R` or `read_api.R`
-- [ ] Task: Implement URL reading support in `oa3_read_api()`
-    - [ ] Write Tests
-    - [ ] Integrate `httr2::request()` and `httr2::req_perform()` for fetching remote URLs
+- [x] Task: Implement URL reading support in `oa3_read_api()` (c9b334d)
+    - [x] Write Tests
+    - [x] Integrate `httr2::request()` and `httr2::req_perform()` for fetching remote URLs
 - [ ] Task: Implement format detection and robust parsing
     - [ ] Write Tests
     - [ ] Update `oa3_read_api()` to try parsing as JSON, then YAML, or based on file extension/Content-Type
