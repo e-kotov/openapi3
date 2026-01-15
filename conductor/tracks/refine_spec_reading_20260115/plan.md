@@ -3,9 +3,9 @@
 ## Phase 1: Robust Reading & Error Reporting
 
 ### Infrastructure & Errors
-- [ ] Task: Research and define error reporting structure (using `cli`)
-    - [ ] Write Tests
-    - [ ] Implement `cli`-based error wrappers in `utils.R` or `read_api.R`
+- [x] Task: Research and define error reporting structure (using `cli`) (ecaef5e)
+    - [x] Write Tests
+    - [x] Implement `cli`-based error wrappers in `utils.R` or `read_api.R`
 - [ ] Task: Implement URL reading support in `oa3_read_api()`
     - [ ] Write Tests
     - [ ] Integrate `httr2::request()` and `httr2::req_perform()` for fetching remote URLs
