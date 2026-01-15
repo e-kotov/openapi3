@@ -14,7 +14,7 @@
     - [x] Update `oa3_read_api()` to try parsing as JSON, then YAML, or based on file extension/Content-Type
 - [x] Task: Conductor - User Manual Verification 'Robust Reading & Error Reporting' (Protocol in workflow.md) (528336b)
 
-## Phase 2: Internal Reference ($ref) Resolution
+## Phase 2: Internal Reference ($ref) Resolution [checkpoint: 3e3f08c]
 
 ### Reference Logic
 - [x] Task: Design the `$ref` resolution strategy
@@ -24,12 +24,12 @@
     - [x] Write Tests with nested schemas
     - [x] Implement resolution for `#/components/schemas/`
     - [x] Implement resolution for `#/components/parameters/`
-- [ ] Task: Conductor - User Manual Verification 'Internal Reference ($ref) Resolution' (Protocol in workflow.md)
+- [x] Task: Conductor - User Manual Verification 'Internal Reference ($ref) Resolution' (Protocol in workflow.md) (3e3f08c)
 
 ## Phase 3: Validation and Final Integration
 
 ### Polish & Integration
-- [ ] Task: Add basic structural validation for OpenAPI 3.0/3.1
+- [~] Task: Add basic structural validation for OpenAPI 3.0/3.1
     - [ ] Write Tests with missing required fields (e.g., `openapi`, `info`, `paths`)
     - [ ] Implement `oa3_validate_spec()` internal helper
 - [ ] Task: Integration testing with complex examples
