@@ -171,29 +171,64 @@ oa3_set_server <- function(api, server = NULL, override_url = NULL) {
 }
 
 .parse_spec <- function(spec_text, path) {
-  if (grepl("\\.json$", path, ignore.case = TRUE)) {
-    jsonlite::fromJSON(spec_text, simplifyVector = FALSE)
-  } else if (grepl("\\.ya?ml$", path, ignore.case = TRUE)) {
-    # Pre-process YAML to prevent "." from being converted to NA
-    # The yaml package tries to convert standalone "." to numeric, which fails
-    spec_lines <- strsplit(spec_text, "\n")[[1]]
-    spec_lines <- gsub(": \\.$", ": \".\"", spec_lines)
-    spec_lines <- gsub("^([ ]+)- \\.$", "\\1- \".\"", spec_lines)
-    spec_text <- paste(spec_lines, collapse = "\n")
-    yaml::yaml.load(spec_text)
-  } else {
+  # Heuristic: if starts with {, try JSON first, otherwise YAML
+  trimmed_text <- trimws(spec_text)
+  is_likely_json <- startsWith(trimmed_text, "{")
+
+  if (is_likely_json) {
     tryCatch(
-      {
-        # Pre-process for unknown format (assume YAML first)
-        spec_lines <- strsplit(spec_text, "\n")[[1]]
-        spec_lines <- gsub(": \\.$", ": \".\"", spec_lines)
-        spec_lines <- gsub("^([ ]+)- \\.$", "\\1- \".\"", spec_lines)
-        spec_text <- paste(spec_lines, collapse = "\n")
-        yaml::yaml.load(spec_text)
-      },
-      error = function(e) jsonlite::fromJSON(spec_text, simplifyVector = FALSE)
+      jsonlite::fromJSON(spec_text, simplifyVector = FALSE),
+      error = function(e_json) {
+        # Fallback to YAML if JSON fails (rare but possible for loose JSON)
+        # But usually if it looks like JSON and fails, it's invalid JSON.
+        # We'll try YAML anyway as a last resort.
+        tryCatch(
+          .parse_yaml(spec_text),
+          error = function(e_yaml) {
+            cli::cli_abort(
+              c(
+                "Failed to parse specification.",
+                "x" = "Could not parse as JSON or YAML.",
+                "i" = "JSON error: {e_json$message}",
+                "i" = "YAML error: {e_yaml$message}"
+              )
+            )
+          }
+        )
+      }
+    )
+  } else {
+    # Assume YAML
+    tryCatch(
+      .parse_yaml(spec_text),
+      error = function(e_yaml) {
+        # Fallback to JSON just in case heuristic was wrong (e.g. leading comments?)
+        tryCatch(
+          jsonlite::fromJSON(spec_text, simplifyVector = FALSE),
+          error = function(e_json) {
+             cli::cli_abort(
+              c(
+                "Failed to parse specification.",
+                "x" = "Could not parse as YAML or JSON.",
+                "i" = "YAML error: {e_yaml$message}",
+                "i" = "JSON error: {e_json$message}"
+              )
+            )
+          }
+        )
+      }
     )
   }
+}
+
+.parse_yaml <- function(text) {
+  # Pre-process YAML to prevent "." from being converted to NA
+  # The yaml package tries to convert standalone "." to numeric, which fails
+  spec_lines <- strsplit(text, "\n")[[1]]
+  spec_lines <- gsub(": \\.$", ": \".\"", spec_lines)
+  spec_lines <- gsub("^([ ]+)- \\.$", "\\1- \".\"", spec_lines)
+  spec_text_clean <- paste(spec_lines, collapse = "\n")
+  yaml::yaml.load(spec_text_clean)
 }
 
 .normalize_servers <- function(servers, spec_path) {
