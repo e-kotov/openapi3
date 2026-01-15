@@ -8,6 +8,7 @@ Description: A modern OpenAPI 3.0 client and code generator for R.
     It supports dynamic API calls, code generation from OpenAPI specifications.
 License: MIT + file LICENSE
 Suggests: 
+    httptest2,
     testthat (>= 3.0.0)
 Config/testthat/edition: 3
 Encoding: UTF-8

@@ -139,7 +139,29 @@ oa3_set_server <- function(api, server = NULL, override_url = NULL) {
   is_http <- grepl("^https?://", path, ignore.case = TRUE)
   if (is_http) {
     req <- httr2::request(path)
-    resp <- httr2::req_perform(req)
+    # We don't use req_error because we want to handle it ourselves with cli
+    resp <- tryCatch(
+      httr2::req_perform(req),
+      error = function(e) {
+        cli::cli_abort(
+          c(
+            "Failed to fetch specification from URL: {.url {path}}",
+            "x" = "{e$message}"
+          ),
+          parent = e
+        )
+      }
+    )
+
+    if (httr2::resp_status(resp) >= 400) {
+      cli::cli_abort(
+        c(
+          "Failed to fetch specification from URL: {.url {path}}",
+          "x" = "HTTP {httr2::resp_status(resp)}: {httr2::resp_status_desc(resp)}"
+        )
+      )
+    }
+
     httr2::resp_body_string(resp)
   } else if (file.exists(path)) {
     readChar(path, file.info(path)$size, useBytes = TRUE)
