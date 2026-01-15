@@ -57,5 +57,7 @@ reference
 # mac
 .DS_Store
 
+.gemini
+
 # Allow submodule directory entry
 !inst/extdata/openapi3-examples
