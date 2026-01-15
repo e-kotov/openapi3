@@ -32,7 +32,7 @@
 - [x] Task: Add basic structural validation for OpenAPI 3.0/3.1
     - [x] Write Tests with missing required fields (e.g., `openapi`, `info`, `paths`)
     - [x] Implement `oa3_validate_spec()` internal helper
-- [ ] Task: Integration testing with complex examples
-    - [ ] Write Tests using existing files in `inst/extdata/openapi3_examples/`
-    - [ ] Verify complete spec objects are correctly formed after reading and resolution
+- [x] Task: Integration testing with complex examples
+    - [x] Write Tests using existing files in `inst/extdata/openapi3_examples/`
+    - [x] Verify complete spec objects are correctly formed after reading and resolution
 - [ ] Task: Conductor - User Manual Verification 'Validation and Final Integration' (Protocol in workflow.md)
