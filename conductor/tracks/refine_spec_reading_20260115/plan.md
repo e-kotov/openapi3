@@ -26,13 +26,13 @@
     - [x] Implement resolution for `#/components/parameters/`
 - [x] Task: Conductor - User Manual Verification 'Internal Reference ($ref) Resolution' (Protocol in workflow.md) (3e3f08c)
 
-## Phase 3: Validation and Final Integration
+## Phase 3: Validation and Final Integration [checkpoint: 6f93178]
 
 ### Polish & Integration
-- [x] Task: Add basic structural validation for OpenAPI 3.0/3.1
+- [x] Task: Add basic structural validation for OpenAPI 3.0/3.1 (06cb2d8)
     - [x] Write Tests with missing required fields (e.g., `openapi`, `info`, `paths`)
     - [x] Implement `oa3_validate_spec()` internal helper
-- [x] Task: Integration testing with complex examples
+- [x] Task: Integration testing with complex examples (78f3f15)
     - [x] Write Tests using existing files in `inst/extdata/openapi3_examples/`
     - [x] Verify complete spec objects are correctly formed after reading and resolution
-- [ ] Task: Conductor - User Manual Verification 'Validation and Final Integration' (Protocol in workflow.md)
+- [x] Task: Conductor - User Manual Verification 'Validation and Final Integration' (Protocol in workflow.md) (6f93178)
