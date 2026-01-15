@@ -1,0 +1,38 @@
+# Implementation Plan - Refine OpenAPI Specification Reading and Validation
+
+## Phase 1: Robust Reading & Error Reporting
+
+### Infrastructure & Errors
+- [ ] Task: Research and define error reporting structure (using `cli`)
+    - [ ] Write Tests
+    - [ ] Implement `cli`-based error wrappers in `utils.R` or `read_api.R`
+- [ ] Task: Implement URL reading support in `oa3_read_api()`
+    - [ ] Write Tests
+    - [ ] Integrate `httr2::request()` and `httr2::req_perform()` for fetching remote URLs
+- [ ] Task: Implement format detection and robust parsing
+    - [ ] Write Tests
+    - [ ] Update `oa3_read_api()` to try parsing as JSON, then YAML, or based on file extension/Content-Type
+- [ ] Task: Conductor - User Manual Verification 'Robust Reading & Error Reporting' (Protocol in workflow.md)
+
+## Phase 2: Internal Reference ($ref) Resolution
+
+### Reference Logic
+- [ ] Task: Design the `$ref` resolution strategy
+    - [ ] Write Tests for a minimal resolver
+    - [ ] Implement a recursive crawler in `utils.R` to identify `$ref` fields
+- [ ] Task: Implement internal reference resolution for components
+    - [ ] Write Tests with nested schemas
+    - [ ] Implement resolution for `#/components/schemas/`
+    - [ ] Implement resolution for `#/components/parameters/`
+- [ ] Task: Conductor - User Manual Verification 'Internal Reference ($ref) Resolution' (Protocol in workflow.md)
+
+## Phase 3: Validation and Final Integration
+
+### Polish & Integration
+- [ ] Task: Add basic structural validation for OpenAPI 3.0/3.1
+    - [ ] Write Tests with missing required fields (e.g., `openapi`, `info`, `paths`)
+    - [ ] Implement `oa3_validate_spec()` internal helper
+- [ ] Task: Integration testing with complex examples
+    - [ ] Write Tests using existing files in `inst/extdata/openapi3_examples/`
+    - [ ] Verify complete spec objects are correctly formed after reading and resolution
+- [ ] Task: Conductor - User Manual Verification 'Validation and Final Integration' (Protocol in workflow.md)
