@@ -15,9 +15,11 @@
 
 ## Utilities & Tooling
 - **[glue](https://glue.tidyverse.org/):** For clean, idiomatic string interpolation and template generation.
+- **[cli](https://cli.r-lib.org/):** For building semantic, well-formatted, and high-quality user interfaces and error messages.
 - **[stats](https://www.rdocumentation.org/packages/stats):** Core R statistical functions.
 
 ## Development & Documentation
 - **[testthat](https://testthat.r-lib.org/):** Framework for unit testing (3rd Edition).
+- **[httptest2](https://enpiar.com/r/httptest2/):** Mocking and testing HTTP requests.
 - **[roxygen2](https://roxygen2.r-lib.org/):** In-line documentation generation.
 - **[pkgdown](https://pkgdown.r-lib.org/):** Automated generation of the package website.

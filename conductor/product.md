@@ -26,4 +26,4 @@ The goal of `openapi3` is to provide a modern, high-performance, and developer-f
     - **Functional Interface:** Direct calls to generated functions (e.g., `get_user(id = 123)`).
     - **Object-Oriented Wrapper:** Support for R6 classes or S4 objects to manage API state and persistent sessions.
     - **Dynamic Executor:** A low-level interface for passing paths and methods directly (e.g., `client$call("/users", method = "GET")`).
-- **Error Handling:** **[RESEARCH REQUIRED]** The optimal strategy for error handling (Strict raising of errors vs. returning structured response objects vs. functional "Result" types) is currently undefined and requires dedicated research to determine the best fit for the R ecosystem.
+- **Error Handling:** Employs a strict error-raising strategy using the `cli` package for high-quality, actionable error messages. This ensures that failures during specification reading, validation, or reference resolution are immediately apparent and diagnostic information is clearly presented to the user.
