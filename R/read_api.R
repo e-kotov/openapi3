@@ -17,14 +17,8 @@ oa3_read_api <- function(spec_path) {
   spec_text <- .fetch_spec(spec_path)
   api <- .parse_spec(spec_text, spec_path)
 
-  if (!"openapi" %in% names(api) || !startsWith(api$openapi, "3.")) {
-    cli::cli_warn(
-      "Specification does not appear to be an OpenAPI v3 document."
-    )
-  }
-  if (is.null(api$paths)) {
-    cli::cli_abort("Specification has no {.field paths} defined.")
-  }
+  # Basic structural validation
+  .oa3_validate_spec(api)
 
   api$.internal <- list(
     origin = spec_path,
@@ -255,4 +249,22 @@ oa3_set_server <- function(api, server = NULL, override_url = NULL) {
     s$url <- httr2::url_build(parsed_spec_url)
     s
   })
+}
+
+.oa3_validate_spec <- function(api) {
+  if (!"openapi" %in% names(api) || !startsWith(api[["openapi"]], "3.")) {
+    cli::cli_warn(
+      "Specification does not appear to be an OpenAPI v3 document."
+    )
+  }
+  
+  if (is.null(api[["info"]])) {
+    cli::cli_warn("Specification is missing the required {.field info} field.")
+  }
+  
+  if (is.null(api[["paths"]])) {
+    cli::cli_abort("Specification has no {.field paths} defined.")
+  }
+  
+  invisible(api)
 }

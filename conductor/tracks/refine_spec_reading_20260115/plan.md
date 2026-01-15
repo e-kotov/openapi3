@@ -29,9 +29,9 @@
 ## Phase 3: Validation and Final Integration
 
 ### Polish & Integration
-- [~] Task: Add basic structural validation for OpenAPI 3.0/3.1
-    - [ ] Write Tests with missing required fields (e.g., `openapi`, `info`, `paths`)
-    - [ ] Implement `oa3_validate_spec()` internal helper
+- [x] Task: Add basic structural validation for OpenAPI 3.0/3.1
+    - [x] Write Tests with missing required fields (e.g., `openapi`, `info`, `paths`)
+    - [x] Implement `oa3_validate_spec()` internal helper
 - [ ] Task: Integration testing with complex examples
     - [ ] Write Tests using existing files in `inst/extdata/openapi3_examples/`
     - [ ] Verify complete spec objects are correctly formed after reading and resolution
