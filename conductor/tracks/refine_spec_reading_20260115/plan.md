@@ -17,9 +17,9 @@
 ## Phase 2: Internal Reference ($ref) Resolution
 
 ### Reference Logic
-- [ ] Task: Design the `$ref` resolution strategy
-    - [ ] Write Tests for a minimal resolver
-    - [ ] Implement a recursive crawler in `utils.R` to identify `$ref` fields
+- [x] Task: Design the `$ref` resolution strategy
+    - [x] Write Tests for a minimal resolver
+    - [x] Implement a recursive crawler in `utils.R` to identify `$ref` fields
 - [ ] Task: Implement internal reference resolution for components
     - [ ] Write Tests with nested schemas
     - [ ] Implement resolution for `#/components/schemas/`

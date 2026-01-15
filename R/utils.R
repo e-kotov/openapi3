@@ -117,3 +117,89 @@ oa3_content_or_message <- function(resp) {
   isTRUE(startsWith(tolower(ct %||% ""), "application/json")) ||
     grepl("\\+json", ct %||% "", ignore.case = TRUE)
 }
+
+# --- Reference Resolution ---
+
+#' Resolve internal OpenAPI references
+#'
+#' @param x The object to traverse (list or atomic).
+#' @param root The root document (for looking up absolute pointers).
+#' @param visited A character vector of visited references to prevent infinite recursion.
+#' @noRd
+.resolve_refs <- function(x, root, visited = character()) {
+  if (!is.list(x)) return(x)
+
+  # Check if this node is a reference
+  if (length(names(x)) == 1 && "$ref" %in% names(x) && is.character(x[["$ref"]])) {
+    ref <- x[["$ref"]]
+    
+    # Handle internal references only
+    if (startsWith(ref, "#/")) {
+      # Cycle detection: if we have seen this ref in the current stack, stop.
+      if (ref %in% visited) {
+        # Return the ref object as-is (or could define a specific class/sentinel)
+        return(x)
+      }
+      
+      # Resolve the pointer
+      target <- tryCatch(
+        .get_by_json_pointer(root, ref),
+        error = function(e) {
+            cli::cli_warn("Failed to resolve reference {.val {ref}}: {e$message}")
+            return(NULL) 
+        }
+      )
+      
+      if (is.null(target)) return(x) # Keep original if resolution fails
+
+      # Recurse into the resolved target (it might contain more refs)
+      # We add the current ref to 'visited' for this branch
+      return(.resolve_refs(target, root, visited = c(visited, ref)))
+    }
+  }
+
+  # Recurse into children
+  lapply(x, .resolve_refs, root = root, visited = visited)
+}
+
+#' Retrieve object by JSON Pointer (RFC 6901)
+#' 
+#' @param obj The root object.
+#' @param ptr The JSON pointer string (e.g., "#/components/schemas/User").
+#' @noRd
+.get_by_json_pointer <- function(obj, ptr) {
+  if (ptr == "" || ptr == "#") return(obj)
+  
+  # Remove leading #
+  if (startsWith(ptr, "#")) ptr <- substring(ptr, 2)
+  # Remove leading /
+  if (startsWith(ptr, "/")) ptr <- substring(ptr, 2)
+  
+  parts <- strsplit(ptr, "/")[[1]]
+  
+  # Decode ~1 to / and ~0 to ~ (RFC 6901)
+  parts <- gsub("~1", "/", parts)
+  parts <- gsub("~0", "~", parts)
+  
+  current <- obj
+  for (part in parts) {
+    if (is.list(current)) {
+      if (part %in% names(current)) {
+        current <- current[[part]]
+      } else if (!is.na(suppressWarnings(as.integer(part)))) {
+         # Handle array indices if the list is unnamed or mixed
+         idx <- as.integer(part) + 1 # R is 1-based
+         if (idx <= length(current)) {
+           current <- current[[idx]]
+         } else {
+           stop("Index '", part, "' out of bounds.")
+         }
+      } else {
+        stop("Property '", part, "' not found.")
+      }
+    } else {
+      stop("Cannot traverse into non-list object at '", part, "'.")
+    }
+  }
+  current
+}
