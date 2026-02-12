@@ -44,8 +44,29 @@
   </div>
 </nav><div class="container template-home">
 <div class="row">
-  <main id="main" class="col-md-9">
-A modern OpenAPI 3.0 client and code generator for R. It supports dynamic API calls, code generation from OpenAPI specifications.
+  <main id="main" class="col-md-9"><div class="section level1">
+<div class="page-header"><h1 id="openapi3">openapi3<a class="anchor" aria-label="anchor" href="#openapi3"></a>
+</h1></div>
+<!-- badges: start -->
+
+<p>The goal of <code>openapi3</code> is to allow dynamically convert OpenAPI 3 specifications into R functions and auto-generate low-level client R packages. Why is it needed? Well, I just don’t like the way <a href="https://github.com/OpenAPITools/openapi-generator" class="external-link uri">https://github.com/OpenAPITools/openapi-generator</a> does it, and how <a href="https://github.com/jonthegeek/beekeeper/" class="external-link uri">https://github.com/jonthegeek/beekeeper/</a> and <a href="https://github.com/jonthegeek/rapid" class="external-link uri">https://github.com/jonthegeek/rapid</a> seem to be stale for 2 years now with no real support for OpenAPI 3.0+. There is <a href="https://github.com/bergant/rapiclient" class="external-link uri">https://github.com/bergant/rapiclient</a> but it needs a significant refactor to support OpenAPI 3.0+, the issue to do it is also rather stale <a href="https://github.com/bergant/rapiclient/issues/11" class="external-link uri">https://github.com/bergant/rapiclient/issues/11</a> since 2019, and frankly it would not do what I want it to do even if it was updated. So here we are, with <code>openapi3</code> draft R package that I made for my own needs, use at your own risk, it may break any time now.</p>
+<div class="section level2">
+<h2 id="installation">Installation<a class="anchor" aria-label="anchor" href="#installation"></a>
+</h2>
+<p>You can install the development version of <code>openapi3</code> from <a href="https://github.com/e-kotov/openapi3" class="external-link">GitHub</a> with:</p>
+<div class="sourceCode" id="cb1"><pre class="downlit sourceCode r">
+<code class="sourceCode R"><span><span class="co"># install.packages("pak")</span></span>
+<span><span class="fu">pak</span><span class="fu">::</span><span class="fu"><a href="https://pak.r-lib.org/reference/pak.html" class="external-link">pak</a></span><span class="op">(</span><span class="st">"e-kotov/openapi3"</span><span class="op">)</span></span></code></pre></div>
+</div>
+<div class="section level2">
+<h2 id="example">Example<a class="anchor" aria-label="anchor" href="#example"></a>
+</h2>
+<p>This is a basic example which shows you how to solve a common problem:</p>
+<div class="sourceCode" id="cb2"><pre class="downlit sourceCode r">
+<code class="sourceCode R"><span><span class="kw"><a href="https://rdrr.io/r/base/library.html" class="external-link">library</a></span><span class="op">(</span><span class="va"><a href="http://www.ekotov.pro/openapi3/">openapi3</a></span><span class="op">)</span></span>
+<span><span class="co">## basic example code</span></span></code></pre></div>
+</div>
+</div>
   </main><aside class="col-md-3"><div class="license">
 <h2 data-toc-skip>License</h2>
 <ul class="list-unstyled">
@@ -69,7 +90,15 @@ A modern OpenAPI 3.0 client and code generator for R. It supports dynamic API ca
 </ul>
 </div>
 
-
+<div class="dev-status">
+<h2 data-toc-skip>Dev status</h2>
+<ul class="list-unstyled">
+<li><a href="https://lifecycle.r-lib.org/articles/stages.html#experimental" class="external-link"><img src="https://img.shields.io/badge/lifecycle-experimental-orange.svg" alt="Lifecycle: experimental"></a></li>
+<li><a href="https://CRAN.R-project.org/package=openapi3" class="external-link"><img src="https://www.r-pkg.org/badges/version/openapi3.png" alt="CRAN status"></a></li>
+<li><a href="https://github.com/e-kotov/openapi3/actions/workflows/R-CMD-check.yaml" class="external-link"><img src="https://github.com/e-kotov/openapi3/actions/workflows/R-CMD-check.yaml/badge.svg" alt="R-CMD-check"></a></li>
+<li><a href="https://app.codecov.io/gh/e-kotov/openapi3" class="external-link"><img src="https://codecov.io/gh/e-kotov/openapi3/graph/badge.svg" alt="Codecov test coverage"></a></li>
+</ul>
+</div>
 
   </aside>
 </div>
