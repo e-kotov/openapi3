@@ -20,6 +20,7 @@ You can install the development version of `openapi3` from
 [GitHub](https://github.com/e-kotov/openapi3) with:
 
 ``` r
+
 # install.packages("pak")
 pak::pak("e-kotov/openapi3")
 ```
@@ -29,6 +30,7 @@ pak::pak("e-kotov/openapi3")
 This is a basic example which shows you how to solve a common problem:
 
 ``` r
+
 library(openapi3)
 ## basic example code
 ```

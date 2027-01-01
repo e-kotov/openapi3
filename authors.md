@@ -7,14 +7,14 @@
 
 ## Citation
 
-Kotov E (2026). *openapi3: Modern OpenAPI Dynamic Client and Code
+Kotov E (2027). *openapi3: Modern OpenAPI Dynamic Client and Code
 Generator*. R package version 0.0.0.9000,
 <http://www.ekotov.pro/openapi3/>.
 
     @Manual{,
       title = {openapi3: Modern OpenAPI Dynamic Client and Code Generator},
       author = {Egor Kotov},
-      year = {2026},
+      year = {2027},
       note = {R package version 0.0.0.9000},
       url = {http://www.ekotov.pro/openapi3/},
     }
